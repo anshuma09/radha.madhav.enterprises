@@ -5,6 +5,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import { ShieldAlert, User, Package, AlertCircle, CheckCircle2, Search } from "lucide-react";
 import { Loader } from "@/components/ui/Loader";
+import { IS_DEMO_MODE } from "@/lib/demo";
+import { DEMO_USERS, getDemoOrders } from "@/lib/data/demoData";
 
 interface DiagnosticData {
   currentUser: {
@@ -23,7 +25,7 @@ interface DiagnosticData {
 }
 
 export default function DiagnosticsPage() {
-  const { user, isAdmin, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const [data, setData] = useState<DiagnosticData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -36,6 +38,46 @@ export default function DiagnosticsPage() {
     }
 
     const runDiagnostics = async () => {
+      if (IS_DEMO_MODE && user) {
+        const orders = getDemoOrders();
+        const knownUsers = Object.values(DEMO_USERS);
+        setData({
+          currentUser: {
+            uid: user.id,
+            email: user.email,
+            role: user.role,
+          },
+          totalOrders: orders.length,
+          userOrders: orders
+            .filter((o) => o.userId === user.id)
+            .map((o) => ({
+              id: o.id,
+              created_at: o.createdAt,
+              final_amount: o.finalAmount,
+              total: o.total,
+              status: o.status,
+            })),
+          orphanedOrders: [],
+          ordersAudit: orders.map((o) => {
+            const matched = knownUsers.find((u) => u.id === o.userId);
+            return {
+              id: o.id,
+              profileFound: Boolean(matched || o.shippingAddress?.email),
+              user_id: o.userId || null,
+              linkedName: matched?.name || o.shippingAddress?.name || o.companyName || "Guest Buyer",
+              linkedEmail: matched?.email || o.shippingAddress?.email || "Local demo record",
+              status: o.status,
+            };
+          }),
+          profileStatus: {
+            exists: true,
+            data: user,
+          },
+        });
+        setIsLoading(false);
+        return;
+      }
+
       try {
         const { data: { session } } = await (await import("@/lib/supabaseClient")).supabase.auth.getSession();
         
@@ -263,8 +305,8 @@ export default function DiagnosticsPage() {
             <Search className="w-4 h-4" /> Next Steps
           </h3>
           <p className="text-amber-700 text-sm leading-relaxed">
-            If you see 0 orders in "Your Active Orders" but they appear in the total count, the <strong>user_id</strong> in the orders table does not match your current Auth ID. 
-            Run the <strong>supabase_order_hardening.sql</strong> script to fix orphaned records and enforce strict user ownership.
+            If you see 0 orders in &ldquo;Your Active Orders&rdquo; but they appear in the total count, the <strong>user_id</strong> in the orders table does not match your current Auth ID. 
+            Verify RLS policies and user linkage inside <strong>database/supabase/01_schema.sql</strong> before going live.
           </p>
         </div>
       </div>

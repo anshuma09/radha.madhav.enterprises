@@ -13,11 +13,16 @@ export interface Coupon {
 export interface Product {
   id: string;
   name: string;
+  sku?: string;
+  unit?: string;
   description: string;
   price: number;
   comparePrice?: number;
-  category: string; // Slug (for backward compatibility)
-  subcategory?: string; // Subcategory slug
+  wholesalePrice?: number;
+  moq?: number;
+  gstRate?: number;
+  category: string;
+  subcategory?: string;
   categoryId?: string;
   subcategoryId?: string;
   images: string[];
@@ -39,7 +44,9 @@ export interface User {
   email: string;
   name: string;
   phone?: string;
-  role: 'admin' | 'user';
+  companyName?: string;
+  gstin?: string;
+  role: 'admin' | 'partner' | 'user';
   createdAt: string;
 }
 
@@ -58,7 +65,10 @@ export interface Order {
   finalAmount?: number;
   deliveryCharge?: number;
   gstAmount?: number;
-  paymentMethod?: 'credit_card' | 'cod' | 'upi';
+  orderType?: 'retail' | 'wholesale';
+  companyName?: string;
+  buyerGstin?: string;
+  paymentMethod?: 'credit_card' | 'cod' | 'upi' | 'razorpay' | 'bank_transfer';
   upiScreenshotUrl?: string;
   utrNumber?: string;
   isGift?: boolean;
@@ -69,12 +79,14 @@ export interface Order {
   gift_wrap_charge?: number;
   couponCode?: string;
   couponOwner?: string;
-  status: 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+  status: 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'returned';
   createdAt: string;
   cancelledAt?: string;
   refundStatus?: string;
   shippingAddress: {
     name: string;
+    companyName?: string;
+    gstin?: string;
     email?: string;
     phone?: string;
     street: string;

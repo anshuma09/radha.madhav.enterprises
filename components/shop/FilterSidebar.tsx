@@ -27,7 +27,7 @@ export function FilterSidebar({
   isOpen,
   setIsOpen,
   sortBy,
-  setSortBy
+  setSortBy,
 }: FilterSidebarProps) {
   const [categories, setCategories] = useState<Category[]>(staticCategories);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
@@ -47,60 +47,69 @@ export function FilterSidebar({
   }, []);
 
   const toggleExpand = (slug: string) => {
-    setExpandedCategories(prev => ({
+    setExpandedCategories((prev) => ({
       ...prev,
-      [slug]: !prev[slug]
+      [slug]: !prev[slug],
     }));
   };
 
   const content = (
     <div className="flex flex-col gap-8 h-full">
-      <div className="flex items-center justify-between md:hidden">
+      <div className="flex items-center justify-between lg:hidden">
         <h3 className="font-serif font-semibold text-lg flex items-center gap-2">
           <Filter className="w-5 h-5" />
           Filters
         </h3>
-        <button onClick={() => setIsOpen(false)} className="text-foreground/50 hover:text-foreground">
+        <button onClick={() => setIsOpen(false)} className="text-foreground/50 hover:text-foreground p-1">
           <X className="w-5 h-5" />
         </button>
       </div>
 
       <div>
-        <h4 className="font-medium mb-4 text-sm tracking-wider uppercase text-foreground/60">Categories</h4>
-        <ul className="space-y-3">
+        <h4 className="font-semibold mb-4 text-xs tracking-wider uppercase text-muted-foreground">
+          Business Categories
+        </h4>
+        <ul className="space-y-2.5">
           <li>
             <button
               onClick={() => {
                 onSelectCategory(null);
                 if (onSelectSubcategory) onSelectSubcategory(null);
+                setIsOpen(false);
               }}
               className={cn(
-                "text-sm transition-colors text-left w-full",
-                selectedCategory === null ? "text-rose font-medium" : "text-foreground hover:text-rose"
+                "text-sm transition-colors text-left w-full py-0.5",
+                selectedCategory === null
+                  ? "text-navy font-semibold"
+                  : "text-foreground hover:text-navy"
               )}
             >
-              All Products
+              All Catalog Products
             </button>
           </li>
           {categories.map((cat) => (
-            <li key={cat.id} className="space-y-2">
+            <li key={cat.id} className="space-y-1.5">
               <div className="flex items-center justify-between group">
                 <button
                   onClick={() => {
                     onSelectCategory(cat.slug);
                     if (onSelectSubcategory) onSelectSubcategory(null);
+                    setIsOpen(false);
                   }}
                   className={cn(
-                    "text-sm transition-colors text-left flex-1",
-                    selectedCategory === cat.slug ? "text-rose font-medium" : "text-foreground hover:text-rose"
+                    "text-sm transition-colors text-left flex-1 py-0.5",
+                    selectedCategory === cat.slug
+                      ? "text-navy font-semibold"
+                      : "text-foreground hover:text-navy"
                   )}
                 >
                   {cat.name}
                 </button>
                 {cat.subcategories && cat.subcategories.length > 0 && (
-                  <button 
+                  <button
                     onClick={() => toggleExpand(cat.slug)}
                     className="p-1 text-foreground/40 hover:text-foreground/80 transition-colors"
+                    aria-label={`Expand ${cat.name}`}
                   >
                     {expandedCategories[cat.slug] || selectedCategory === cat.slug ? (
                       <ChevronDown className="w-4 h-4" />
@@ -110,49 +119,59 @@ export function FilterSidebar({
                   </button>
                 )}
               </div>
-              
-              {(expandedCategories[cat.slug] || selectedCategory === cat.slug) && cat.subcategories && cat.subcategories.length > 0 && (
-                <ul className="pl-4 space-y-2 border-l border-secondary ml-1 py-1">
-                  {cat.subcategories
-                    .filter(sub => sub.slug !== 'gift-keychains')
-                    .map((sub) => (
-                    <li key={sub.id}>
-                      <button
-                        onClick={() => {
-                          onSelectCategory(cat.slug);
-                          if (onSelectSubcategory) onSelectSubcategory(sub.slug);
-                        }}
-                        className={cn(
-                          "text-xs transition-colors text-left w-full",
-                          selectedSubcategory === sub.slug ? "text-rose font-medium" : "text-foreground/60 hover:text-rose"
-                        )}
-                      >
-                        {sub.name}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+
+              {(expandedCategories[cat.slug] || selectedCategory === cat.slug) &&
+                cat.subcategories &&
+                cat.subcategories.length > 0 && (
+                  <ul className="pl-3.5 space-y-1.5 border-l border-secondary ml-1 py-1">
+                    {cat.subcategories.map((sub) => (
+                      <li key={sub.id}>
+                        <button
+                          onClick={() => {
+                            onSelectCategory(cat.slug);
+                            if (onSelectSubcategory) onSelectSubcategory(sub.slug);
+                            setIsOpen(false);
+                          }}
+                          className={cn(
+                            "text-xs transition-colors text-left w-full py-0.5",
+                            selectedSubcategory === sub.slug
+                              ? "text-navy font-semibold"
+                              : "text-muted-foreground hover:text-navy"
+                          )}
+                        >
+                          {sub.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
             </li>
           ))}
         </ul>
       </div>
 
       <div className="pt-6 border-t border-secondary">
-        <h4 className="font-medium mb-4 text-sm tracking-wider uppercase text-foreground/60">Sort By</h4>
-        <ul className="space-y-3">
+        <h4 className="font-semibold mb-4 text-xs tracking-wider uppercase text-muted-foreground">
+          Sort Catalog
+        </h4>
+        <ul className="space-y-2.5">
           {[
-            { value: "featured", label: "Featured" },
-            { value: "newest", label: "Newest Arrivals" },
+            { value: "featured", label: "Featured First" },
+            { value: "newest", label: "Latest Additions" },
             { value: "price-asc", label: "Price: Low to High" },
             { value: "price-desc", label: "Price: High to Low" },
           ].map((option) => (
             <li key={option.value}>
               <button
-                onClick={() => setSortBy(option.value)}
+                onClick={() => {
+                  setSortBy(option.value);
+                  setIsOpen(false);
+                }}
                 className={cn(
-                  "text-sm transition-colors text-left w-full",
-                  sortBy === option.value ? "text-rose font-medium" : "text-foreground hover:text-rose"
+                  "text-sm transition-colors text-left w-full py-0.5",
+                  sortBy === option.value
+                    ? "text-navy font-semibold"
+                    : "text-foreground hover:text-navy"
                 )}
               >
                 {option.label}
@@ -166,32 +185,25 @@ export function FilterSidebar({
 
   return (
     <AnimatePresence>
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:block w-72 flex-shrink-0 pr-10 border-r border-secondary/50">
-        <div className="sticky top-28">
-          {content}
-        </div>
+      <aside className="hidden lg:block w-68 xl:w-72 flex-shrink-0 pr-8 border-r border-secondary/70">
+        <div className="sticky top-28">{content}</div>
       </aside>
 
-      {/* Mobile Drawer */}
       {isOpen && (
-        <div className="fixed inset-0 z-[100] md:hidden">
-          {/* Overlay */}
-          <motion.div 
+        <div className="fixed inset-0 z-[100] lg:hidden">
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/50 backdrop-blur-xs"
             onClick={() => setIsOpen(false)}
           />
-
-          {/* Panel */}
-          <motion.div 
+          <motion.div
             initial={{ x: "-100%" }}
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}
             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="absolute inset-y-0 left-0 w-[300px] bg-white shadow-2xl p-6 overflow-y-auto flex flex-col"
+            className="absolute inset-y-0 left-0 w-[85vw] max-w-[320px] bg-white shadow-2xl p-6 overflow-y-auto flex flex-col"
           >
             {content}
           </motion.div>

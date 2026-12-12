@@ -1,10 +1,28 @@
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || "";
+const rawAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() || "";
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn("Supabase URL or Anon Key is missing. Ensure you have mapped .env.local perfectly.");
+export const isSupabaseConfigured =
+  Boolean(rawUrl && rawAnonKey && rawUrl.startsWith("http"));
+
+const supabaseUrl = isSupabaseConfigured
+  ? rawUrl
+  : "https://placeholder-project.supabase.co";
+const supabaseAnonKey = isSupabaseConfigured
+  ? rawAnonKey
+  : "placeholder-anon-key";
+
+if (!isSupabaseConfigured && typeof window !== "undefined") {
+  console.warn(
+    "[Supabase] NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is not configured. Running in local fallback/preview mode."
+  );
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    detectSessionInUrl: true,
+    persistSession: true,
+    autoRefreshToken: true,
+  },
+});

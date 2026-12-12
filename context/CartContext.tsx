@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useReducer, ReactNode, useRef } from "react";
 import { CartItem, Product } from "@/types";
+import { getEffectiveUnitPrice } from "@/lib/pricing";
 
 interface CartState {
   items: CartItem[];
@@ -9,17 +10,19 @@ interface CartState {
   itemCount: number;
 }
 
-type CartAction = 
-  | { type: 'ADD_ITEM'; payload: { product: Product; quantity: number; selectedOptions?: Record<string, string> } }
-  | { type: 'REMOVE_ITEM'; payload: string }
-  | { type: 'UPDATE_QUANTITY'; payload: { id: string; quantity: number } }
-  | { type: 'CLEAR_CART' }
-  | { type: 'LOAD_CART'; payload: CartState };
+type CartAction =
+  | { type: "ADD_ITEM"; payload: { product: Product; quantity: number; selectedOptions?: Record<string, string> } }
+  | { type: "REMOVE_ITEM"; payload: string }
+  | { type: "UPDATE_QUANTITY"; payload: { id: string; quantity: number } }
+  | { type: "CLEAR_CART" }
+  | { type: "LOAD_CART"; payload: CartState };
+
+const CART_STORAGE_KEY = "rme_enterprise_cart_v1";
 
 const calculateTotals = (items: CartItem[]) => {
   return items.reduce(
     (acc, item) => ({
-      total: acc.total + item.product.price * item.quantity,
+      total: acc.total + getEffectiveUnitPrice(item.product, item.quantity) * item.quantity,
       itemCount: acc.itemCount + item.quantity,
     }),
     { total: 0, itemCount: 0 }
@@ -28,15 +31,20 @@ const calculateTotals = (items: CartItem[]) => {
 
 const cartReducer = (state: CartState, action: CartAction): CartState => {
   switch (action.type) {
-    case 'ADD_ITEM': {
+    case "ADD_ITEM": {
       const { product, quantity, selectedOptions } = action.payload;
       const existingItemIndex = state.items.findIndex(
-        item => item.product.id === product.id && JSON.stringify(item.selectedOptions) === JSON.stringify(selectedOptions)
+        (item) =>
+          item.product.id === product.id &&
+          JSON.stringify(item.selectedOptions) === JSON.stringify(selectedOptions)
       );
 
       const newItems = [...state.items];
       if (existingItemIndex > -1) {
-        newItems[existingItemIndex].quantity += quantity;
+        newItems[existingItemIndex] = {
+          ...newItems[existingItemIndex],
+          quantity: newItems[existingItemIndex].quantity + quantity,
+        };
       } else {
         newItems.push({
           id: `${product.id}-${Date.now()}`,
@@ -49,22 +57,25 @@ const cartReducer = (state: CartState, action: CartAction): CartState => {
       const totals = calculateTotals(newItems);
       return { items: newItems, ...totals };
     }
-    case 'REMOVE_ITEM': {
-      const newItems = state.items.filter(item => item.id !== action.payload);
+    case "REMOVE_ITEM": {
+      const newItems = state.items.filter((item) => item.id !== action.payload);
       const totals = calculateTotals(newItems);
       return { items: newItems, ...totals };
     }
-    case 'UPDATE_QUANTITY': {
-      const newItems = state.items.map(item => 
-        item.id === action.payload.id ? { ...item, quantity: action.payload.quantity } : item
+    case "UPDATE_QUANTITY": {
+      const safeQty = Math.max(1, action.payload.quantity);
+      const newItems = state.items.map((item) =>
+        item.id === action.payload.id ? { ...item, quantity: safeQty } : item
       );
       const totals = calculateTotals(newItems);
       return { items: newItems, ...totals };
     }
-    case 'CLEAR_CART':
+    case "CLEAR_CART":
       return { items: [], total: 0, itemCount: 0 };
-    case 'LOAD_CART':
-      return action.payload;
+    case "LOAD_CART": {
+      const items = Array.isArray(action.payload?.items) ? action.payload.items : [];
+      return { items, ...calculateTotals(items) };
+    }
     default:
       return state;
   }
@@ -88,32 +99,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const isInitialMount = useRef(true);
 
-  // Load from localStorage on mount
   useEffect(() => {
-    const savedCart = localStorage.getItem("filoraluxe_cart");
+    const savedCart = localStorage.getItem(CART_STORAGE_KEY);
     if (savedCart) {
       try {
         const parsed = JSON.parse(savedCart);
-        dispatch({ type: 'LOAD_CART', payload: parsed });
+        dispatch({ type: "LOAD_CART", payload: parsed });
       } catch (e) {
         console.error("Failed to parse cart from local storage", e);
       }
     }
   }, []);
 
-  // Save to localStorage on change
   useEffect(() => {
     if (isInitialMount.current) {
       isInitialMount.current = false;
       return;
     }
-    localStorage.setItem("filoraluxe_cart", JSON.stringify(state));
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state));
   }, [state]);
 
-  const addToCart = (product: Product, quantity: number, selectedOptions?: Record<string, string>) => dispatch({ type: 'ADD_ITEM', payload: { product, quantity, selectedOptions } });
-  const removeFromCart = (id: string) => dispatch({ type: 'REMOVE_ITEM', payload: id });
-  const updateQuantity = (id: string, quantity: number) => dispatch({ type: 'UPDATE_QUANTITY', payload: { id, quantity } });
-  const clearCart = () => dispatch({ type: 'CLEAR_CART' });
+  const addToCart = (product: Product, quantity: number, selectedOptions?: Record<string, string>) =>
+    dispatch({ type: "ADD_ITEM", payload: { product, quantity, selectedOptions } });
+  const removeFromCart = (id: string) => dispatch({ type: "REMOVE_ITEM", payload: id });
+  const updateQuantity = (id: string, quantity: number) =>
+    dispatch({ type: "UPDATE_QUANTITY", payload: { id, quantity } });
+  const clearCart = () => dispatch({ type: "CLEAR_CART" });
 
   return (
     <CartContext.Provider value={{ ...state, addToCart, removeFromCart, updateQuantity, clearCart }}>

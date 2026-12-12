@@ -26,73 +26,73 @@ export interface ExpenseCategoryMeta {
 export const EXPENSE_CATEGORIES: ExpenseCategoryMeta[] = [
   {
     key: 'raw_materials',
-    label: 'Raw Materials & Yarn',
-    badgeBg: 'bg-rose/10',
-    badgeText: 'text-rose',
-    description: 'Cotton yarn, wool, threads, beads, clasps'
+    label: 'Inventory & Raw Materials',
+    badgeBg: 'bg-amber-50',
+    badgeText: 'text-amber-800',
+    description: 'Wholesale stock, raw inputs, OEM parts, bulk inventory'
   },
   {
     key: 'packaging',
     label: 'Packaging & Branding',
-    badgeBg: 'bg-amber-100',
-    badgeText: 'text-amber-800',
-    description: 'Boxes, butter paper, ribbons, thank you cards, tape'
+    badgeBg: 'bg-slate-100',
+    badgeText: 'text-slate-800',
+    description: 'Corrugated cartons, labels, tape, protective inserts'
   },
   {
     key: 'shipping_logistics',
-    label: 'Shipping & Couriers',
+    label: 'Freight & Logistics',
     badgeBg: 'bg-blue-100',
     badgeText: 'text-blue-800',
-    description: 'Shiprocket, Delhivery, speed post, local pickup'
+    description: 'Courier partners, B2B freight, dispatch, warehousing transit'
   },
   {
     key: 'marketing_ads',
-    label: 'Marketing & Ads',
+    label: 'Marketing & Outreach',
     badgeBg: 'bg-purple-100',
     badgeText: 'text-purple-800',
-    description: 'Meta ads, Instagram boosts, influencer gifting'
+    description: 'B2B lead generation, digital campaigns, partner promotions'
   },
   {
     key: 'tools_equipment',
-    label: 'Tools & Equipment',
+    label: 'Machinery & Equipment',
     badgeBg: 'bg-emerald-100',
     badgeText: 'text-emerald-800',
-    description: 'Crochet hooks, blocking boards, cutters, lighting'
+    description: 'Warehouse tools, scanners, packaging equipment, hardware'
   },
   {
     key: 'salaries_wages',
-    label: 'Artisan Wages & Salaries',
+    label: 'Staff Salaries & Wages',
     badgeBg: 'bg-teal-100',
     badgeText: 'text-teal-800',
-    description: 'Payments to artisans, helpers, assistants'
+    description: 'Operations staff, warehouse team, sales executives'
   },
   {
     key: 'rent_utilities',
-    label: 'Studio Rent & Utilities',
+    label: 'Office & Warehouse Rent',
     badgeBg: 'bg-orange-100',
     badgeText: 'text-orange-800',
-    description: 'Studio rent, electricity, studio maintenance'
+    description: 'Commercial lease, electricity, internet, facility maintenance'
   },
   {
     key: 'software_subscriptions',
-    label: 'Software & Tools',
+    label: 'Software & Cloud',
     badgeBg: 'bg-indigo-100',
     badgeText: 'text-indigo-800',
-    description: 'Shopify, Canva, Google Workspace, domain hosting'
+    description: 'Hosting, ERP tools, domain, workspace subscriptions'
   },
   {
     key: 'taxes_legal',
     label: 'Taxes & Compliance',
     badgeBg: 'bg-stone-100',
     badgeText: 'text-stone-800',
-    description: 'GST payments, CA fees, legal filing'
+    description: 'GST filings, CA retainer, statutory compliance fees'
   },
   {
     key: 'other',
     label: 'Other & Miscellaneous',
     badgeBg: 'bg-gray-100',
     badgeText: 'text-gray-800',
-    description: 'Any other business-related operational cost'
+    description: 'General administrative and operational expenses'
   }
 ];
 
@@ -114,43 +114,38 @@ export interface ExpenseVendor {
 
 export interface Expense {
   id: string;
-  expenseNumber: string; // e.g. EXP-0001
+  expenseNumber: string;
   title: string;
   category: ExpenseCategory;
-  date: string; // YYYY-MM-DD
-  
-  // Amounts
+  date: string;
+
   subtotal: number;
   taxEnabled: boolean;
-  taxRate: number; // e.g. 5, 12, 18%
+  taxRate: number;
   taxAmount: number;
   total: number;
-  
-  // Payment info
+
   status: ExpenseStatus;
   paymentMethod: ExpensePaymentMethod;
   amountPaid: number;
   balanceDue: number;
-  referenceNumber?: string; // UTR, transaction ID, or vendor bill number
-  
-  // Vendor
+  referenceNumber?: string;
+
   vendor: ExpenseVendor;
-  
-  // Optional breakdown
   items?: ExpenseItem[];
-  
+
   notes?: string;
-  receiptUrl?: string; // uploaded image or URL
-  
+  receiptUrl?: string;
+
   createdAt: string;
   updatedAt: string;
 }
 
 export interface ExpenseSettings {
   id: string;
-  prefix: string; // e.g. EXP-
+  prefix: string;
   startingNumber: number;
-  monthlyBudget: number; // e.g. 50000
+  monthlyBudget: number;
   defaultPaymentMethod: ExpensePaymentMethod;
   defaultPaymentStatus: ExpenseStatus;
   defaultCategory: ExpenseCategory;

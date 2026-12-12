@@ -125,7 +125,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
       return {
         id: `item-${Date.now()}-${idx}`,
         productId: oi.product?.id || "",
-        name: oi.product?.name || "Handcrafted Crochet Item",
+        name: oi.product?.name || "Catalog Item",
         description: "",
         quantity: qty,
         unitPrice: price,
@@ -137,14 +137,16 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
     const shippingAddr = order.shippingAddress || ({} as any);
 
     const updatedCustomer = {
-      name: shippingAddr.name || "Customer Name",
+      name: order.companyName
+        ? `${order.companyName} (${shippingAddr.name || "Client"})`
+        : shippingAddr.name || "Client Name",
       email: shippingAddr.email || "",
       phone: shippingAddr.phone || "",
       address: shippingAddr.street || "",
       city: shippingAddr.city || "",
       state: shippingAddr.state || "",
       pin: shippingAddr.zipCode || "",
-      gstin: ""
+      gstin: order.buyerGstin || shippingAddr.gstin || ""
     };
 
     const newDiscount = order.discountAmount || 0;
@@ -153,13 +155,13 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
     onChange({
       ...invoice,
       orderId: order.id,
-      orderNumber: order.id.replace("ORD-", "FL-"),
+      orderNumber: order.id,
       customer: updatedCustomer,
       items: populatedItems,
       discount: newDiscount,
       shipping: newShipping,
       payment: {
-        method: (order.paymentMethod as PaymentMethod) || "upi",
+        method: (order.paymentMethod as PaymentMethod) || "bank_transfer",
         status: order.status === "delivered" ? "paid" : "pending",
         amountPaid: order.status === "delivered" ? order.total : 0,
         balanceDue: order.status === "delivered" ? 0 : order.total,
@@ -245,7 +247,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
 
   const currentVis = invoice.visibilitySettings || {
     showLogo: true,
-    showGst: false,
+    showGst: true,
     showDiscount: true,
     showShipping: true,
     showCustomerPhone: true,
@@ -257,7 +259,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
     showCareInstructions: true,
     showSignature: true,
     signatureTitle: "Authorized Signatory",
-    signatureName: "Anshuma • Founder & Creator"
+    signatureName: "For Radha Madhav Enterprises"
   };
 
   const handleToggleVis = (key: keyof typeof currentVis) => {
@@ -517,23 +519,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                 })
               }
               className="w-full border border-secondary rounded-md px-3 py-1.5 text-xs focus:outline-none focus:border-rose"
-              placeholder="+91 98765 43210"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground/70 mb-1">GSTIN (Optional)</label>
-            <input
-              type="text"
-              value={invoice.customer?.gstin || ""}
-              onChange={(e) =>
-                onChange({
-                  ...invoice,
-                  customer: { ...(invoice.customer as any), gstin: e.target.value }
-                })
-              }
-              className="w-full border border-secondary rounded-md px-3 py-1.5 font-mono text-xs focus:outline-none focus:border-rose"
-              placeholder="22AAAAA0000A1Z5"
+              placeholder="+91 98968 32066"
             />
           </div>
 
@@ -653,7 +639,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                     type="text"
                     value={item.name}
                     onChange={(e) => handleItemChange(item.id, "name", e.target.value)}
-                    placeholder="e.g. Classic Beige Crochet Tote"
+                    placeholder="e.g. Heavy-Duty 5-Ply Corrugated Cartons"
                     className="w-full border border-secondary rounded-md px-3 py-1.5 text-xs font-medium focus:outline-none focus:border-rose bg-white"
                   />
                   <input
@@ -762,40 +748,6 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                 className="w-full border border-secondary rounded-md px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-rose"
               />
             </div>
-
-            {/* Tax Toggle */}
-            <div className="p-3 bg-secondary/30 rounded-lg border border-secondary flex items-center justify-between">
-              <div>
-                <span className="text-xs font-semibold block">GST / Tax Charge</span>
-                <span className="text-[10px] text-foreground/50">Optional GST tax line item</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => recalculateTotals(invoice.items, invoice.discount, invoice.shipping, !invoice.taxEnabled, invoice.taxRate)}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${
-                  invoice.taxEnabled ? "bg-emerald-600 text-white" : "bg-secondary text-foreground/60"
-                }`}
-              >
-                {invoice.taxEnabled ? "TAX: ON" : "TAX: OFF"}
-              </button>
-            </div>
-
-            {invoice.taxEnabled && (
-              <div>
-                <label className="block text-xs font-medium text-foreground/70 mb-1">
-                  Tax Rate (%)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={invoice.taxRate || 0}
-                  onChange={(e) => recalculateTotals(invoice.items, invoice.discount, invoice.shipping, true, Number(e.target.value))}
-                  className="w-full border border-secondary rounded-md px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-rose"
-                  placeholder="e.g. 5, 12, 18"
-                />
-              </div>
-            )}
           </div>
 
           <div className="bg-secondary/20 p-4 rounded-xl border border-secondary/60 flex flex-col justify-between space-y-2 text-xs">
@@ -1011,7 +963,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                   </label>
                   <input
                     type="text"
-                    value={currentVis.signatureName || "Anshuma • Founder & Creator"}
+                    value={currentVis.signatureName || "For Radha Madhav Enterprises"}
                     onChange={(e) =>
                       onChange({
                         ...invoice,
@@ -1019,7 +971,7 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                       })
                     }
                     className="w-full border border-secondary rounded px-2.5 py-1 text-xs"
-                    placeholder="e.g. Anshuma"
+                    placeholder="e.g. Authorized Signatory Name"
                   />
                 </div>
                 <div>
@@ -1128,20 +1080,6 @@ export const InvoiceForm: React.FC<InvoiceFormProps> = ({
                   })
                 }
                 className="w-full border border-secondary rounded p-1.5 bg-white"
-              />
-            </div>
-            <div>
-              <label className="block text-foreground/70 mb-1 font-medium">GSTIN</label>
-              <input
-                type="text"
-                value={invoice.business?.gstin || ""}
-                onChange={(e) =>
-                  onChange({
-                    ...invoice,
-                    business: { ...(invoice.business as any), gstin: e.target.value }
-                  })
-                }
-                className="w-full border border-secondary rounded p-1.5 bg-white font-mono"
               />
             </div>
           </div>

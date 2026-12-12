@@ -193,22 +193,6 @@ export default function InvoiceSettingsPage() {
                   business: { ...settings.business, instagram: e.target.value }
                 })
               }
-              className="w-full border border-secondary rounded-md px-3 py-1.5 focus:outline-none focus:border-rose"
-            />
-          </div>
-
-          <div>
-            <label className="block font-medium text-foreground/70 mb-1">GSTIN (Optional)</label>
-            <input
-              type="text"
-              value={settings.business.gstin || ""}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  business: { ...settings.business, gstin: e.target.value }
-                })
-              }
-              className="w-full border border-secondary rounded-md px-3 py-1.5 font-mono focus:outline-none focus:border-rose"
             />
           </div>
         </div>
@@ -435,7 +419,7 @@ export default function InvoiceSettingsPage() {
               <label className="block font-medium text-foreground/70 mb-1">Default Signatory Name</label>
               <input
                 type="text"
-                value={settings.visibility.signatureName || "Anshuma • Founder & Creator"}
+                value={settings.visibility.signatureName || "For Radha Madhav Enterprises"}
                 onChange={(e) =>
                   setSettings({
                     ...settings,

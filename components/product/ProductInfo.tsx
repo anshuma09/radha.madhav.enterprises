@@ -1,11 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { Heart, Truck, RefreshCw, ShieldCheck, Minus, Plus } from "lucide-react";
+import Link from "next/link";
+import { Truck, RefreshCw, ShieldCheck, Minus, Plus, Layers, FileSpreadsheet } from "lucide-react";
 import { Product } from "@/types";
-import { formatPrice, cn } from "@/lib/utils";
+import { formatPrice } from "@/lib/utils";
+import { getEffectiveUnitPrice, isWholesaleQualified } from "@/lib/pricing";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
+import { useSettings } from "@/context/SettingsContext";
 
 interface ProductInfoProps {
   product: Product;
@@ -15,11 +18,19 @@ export function ProductInfo({ product }: ProductInfoProps) {
   const [quantity, setQuantity] = useState(1);
   const { addToCart } = useCart();
   const { addToast } = useToast();
+  const { settings } = useSettings();
+
+  const hasWholesale = Boolean(product.wholesalePrice && product.moq && product.moq > 1);
+  const wholesaleActive = isWholesaleQualified(product, quantity);
+  const unitPrice = getEffectiveUnitPrice(product, quantity);
 
   const handleAddToCart = () => {
     if (product.inStock) {
       addToCart(product, quantity);
-      addToast(`Added ${quantity} ${product.name} to cart`, "success");
+      addToast(
+        `Added ${quantity} × ${product.name} (${wholesaleActive ? "Wholesale Rate" : "Retail Rate"})`,
+        "success"
+      );
     } else {
       addToast("This item is currently out of stock", "error");
     }
@@ -27,82 +38,154 @@ export function ProductInfo({ product }: ProductInfoProps) {
 
   return (
     <div className="flex flex-col h-full">
-      {/* Badges */}
-      <div className="flex items-center gap-2 mb-4">
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        {product.sku && (
+          <span className="text-[11px] font-mono uppercase tracking-wider text-slate-600 bg-muted px-2.5 py-1 rounded border border-secondary">
+            SKU: {product.sku}
+          </span>
+        )}
         {product.featured && (
-          <span className="text-xs font-semibold uppercase tracking-wider text-sage bg-sage/10 px-2 py-1 rounded-sm">
-            Bestseller
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-navy bg-secondary px-2.5 py-1 rounded">
+            Featured Supply
           </span>
         )}
         {!product.inStock && (
-          <span className="text-xs font-semibold uppercase tracking-wider text-rose bg-rose/10 px-2 py-1 rounded-sm">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-red-700 bg-red-50 px-2.5 py-1 rounded border border-red-200">
             Out of Stock
           </span>
         )}
       </div>
 
-      <h1 className="text-3xl md:text-4xl font-serif font-semibold text-foreground mb-2 text-balance">
+      <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-bold text-foreground mb-2 sm:mb-3 text-balance">
         {product.name}
       </h1>
-      
-      <p className="text-2xl font-medium text-foreground/90 mb-6 font-serif">
-        {formatPrice(product.price)}
-      </p>
 
-      <div className="prose prose-sm text-foreground/70 mb-8 text-balance leading-relaxed">
+      {/* Pricing Summary */}
+      <div className="flex flex-wrap items-baseline gap-2.5 sm:gap-3 mb-4 sm:mb-5">
+        <span className="text-2xl sm:text-3xl font-bold text-foreground font-serif">
+          {formatPrice(unitPrice)}
+        </span>
+        <span className="text-xs sm:text-sm text-muted-foreground">/ {product.unit || "Unit"}</span>
+        {wholesaleActive && (
+          <span className="text-xs font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">
+            Wholesale Tier Active
+          </span>
+        )}
+        {!wholesaleActive && product.comparePrice && product.comparePrice > product.price && (
+          <span className="text-xs sm:text-sm text-slate-400 line-through">
+            {formatPrice(product.comparePrice)}
+          </span>
+        )}
+      </div>
+
+      {/* Wholesale Tier Card */}
+      {hasWholesale && product.wholesalePrice && product.moq && (
+        <div className="mb-4 sm:mb-6 bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 text-emerald-900 font-semibold text-xs sm:text-sm">
+              <Layers className="w-4 h-4 text-emerald-700" />
+              Wholesale Volume Pricing
+            </div>
+            <p className="text-xs text-emerald-800">
+              Order <strong>{product.moq}+ {product.unit || "units"}</strong> at{" "}
+              <strong>{formatPrice(product.wholesalePrice)}</strong> per {product.unit || "unit"} (Save{" "}
+              {Math.round(((product.price - product.wholesalePrice) / product.price) * 100)}%)
+            </p>
+          </div>
+          {!wholesaleActive && (
+            <button
+              type="button"
+              onClick={() => setQuantity(product.moq!)}
+              className="px-3.5 py-2 bg-emerald-700 text-white text-xs font-semibold rounded-md hover:bg-emerald-800 transition-colors whitespace-nowrap"
+            >
+              Apply MOQ ({product.moq})
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="prose prose-sm text-muted-foreground mb-4 sm:mb-6 text-balance leading-relaxed text-xs sm:text-sm">
         <p>{product.description}</p>
-        <p className="mt-4 text-sm text-foreground/50">
-          * Each item is uniquely handcrafted, meaning slight variations in pattern and size may occur - making your piece truly one of a kind.
+        <p className="mt-2 sm:mt-3 text-xs text-slate-500">
+          Every order is carefully inspected before dispatch.
         </p>
       </div>
 
-      <div className="border-t border-b border-secondary/50 py-6 mb-8 flex flex-col gap-6">
-        <div className="flex items-center gap-4">
-          <span className="text-sm font-medium uppercase tracking-wider text-foreground/60 w-24">Quantity</span>
-          <div className="flex items-center border border-secondary rounded-md">
-            <button 
-              className="p-2 text-foreground/60 hover:text-foreground hover:bg-secondary/30 transition-colors"
-              onClick={() => setQuantity(Math.max(1, quantity - 1))}
-              disabled={quantity <= 1}
-            >
-              <Minus className="w-4 h-4" />
-            </button>
-            <span className="w-12 text-center font-medium text-sm">{quantity}</span>
-            <button 
-              className="p-2 text-foreground/60 hover:text-foreground hover:bg-secondary/30 transition-colors"
-              onClick={() => setQuantity(quantity + 1)}
-            >
-              <Plus className="w-4 h-4" />
-            </button>
+      <div className="border-t border-b border-secondary py-4 sm:py-5 mb-4 sm:mb-6 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Qty ({product.unit || "Units"})
+            </span>
+            <div className="flex items-center border border-secondary rounded-md bg-white">
+              <button
+                type="button"
+                className="p-2 sm:p-2.5 text-foreground/60 hover:text-foreground hover:bg-muted transition-colors disabled:opacity-40"
+                onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                disabled={quantity <= 1}
+              >
+                <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </button>
+              <input
+                type="number"
+                min={1}
+                value={quantity}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  setQuantity(Number.isFinite(val) && val > 0 ? val : 1);
+                }}
+                className="w-12 sm:w-16 text-center font-semibold text-sm outline-none"
+              />
+              <button
+                type="button"
+                className="p-2 sm:p-2.5 text-foreground/60 hover:text-foreground hover:bg-muted transition-colors"
+                onClick={() => setQuantity(quantity + 1)}
+              >
+                <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="text-right tabular-nums">
+            <span className="text-[11px] sm:text-xs text-muted-foreground block">Line Subtotal</span>
+            <span className="text-base sm:text-lg font-bold text-foreground">
+              {formatPrice(unitPrice * quantity)}
+            </span>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-4 mb-8">
+      <div className="grid grid-cols-2 sm:flex sm:flex-row gap-2.5 sm:gap-3 mb-6">
         <button
           onClick={handleAddToCart}
           disabled={!product.inStock}
-          className="flex-1 bg-foreground text-white py-4 rounded-md font-medium hover:bg-rose disabled:bg-foreground/50 disabled:cursor-not-allowed transition-all shadow-md active:scale-[0.98]"
+          className="sm:flex-1 bg-navy text-white py-3 sm:py-3.5 px-3 sm:px-6 rounded-lg text-xs sm:text-sm font-semibold hover:bg-slate-ink disabled:bg-slate-300 disabled:cursor-not-allowed transition-all shadow-xs"
         >
-          {product.inStock ? "Add to Cart" : "Out of Stock"}
+          {product.inStock ? "Add to Order Cart" : "Out of Stock"}
         </button>
-        <button className="flex items-center justify-center p-4 border border-secondary rounded-md text-foreground hover:text-rose transition-colors sm:w-16">
-          <Heart className="w-5 h-5" />
-        </button>
+        <Link
+          href={`/bulk-order?product=${encodeURIComponent(product.name)}`}
+          className="flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-3 sm:py-3.5 bg-white border border-secondary rounded-lg text-xs sm:text-sm font-semibold text-foreground hover:border-navy hover:bg-muted transition-colors"
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gold" />
+          <span>Bulk Quote</span>
+        </Link>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 text-sm text-foreground/70 mt-auto bg-primary/20 p-6 rounded-xl">
+      <div className="grid grid-cols-1 gap-3 text-xs text-muted-foreground mt-auto bg-primary p-5 rounded-xl border border-secondary">
         <div className="flex items-center gap-3">
-          <Truck className="w-5 h-5 text-rose" />
-          <span>Free shipping Pan India on orders above ₹799</span>
+          <Truck className="w-4 h-4 text-gold flex-shrink-0" />
+          <span>
+            Slab Shipping from ₹80 ({settings.shipping.deliveryDaysText})
+          </span>
         </div>
         <div className="flex items-center gap-3">
-          <RefreshCw className="w-5 h-5 text-rose" />
-          <span>7-day hassle-free returns</span>
+          <RefreshCw className="w-4 h-4 text-gold flex-shrink-0" />
+          <span>No Return Policy • Report wrong/damaged item on WhatsApp within 2 hrs with unboxing video</span>
         </div>
         <div className="flex items-center gap-3">
-          <ShieldCheck className="w-5 h-5 text-rose" />
-          <span>Secure checkout & payment processing</span>
+          <ShieldCheck className="w-4 h-4 text-gold flex-shrink-0" />
+          <span>Dynamic UPI QR verified checkout • Careful Dispatch</span>
         </div>
       </div>
     </div>

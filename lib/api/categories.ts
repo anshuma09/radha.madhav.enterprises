@@ -1,7 +1,12 @@
-import { supabase } from "@/lib/supabaseClient";
+import { supabase, isSupabaseConfigured } from "@/lib/supabaseClient";
+import { categories as fallbackCategories } from "@/lib/data/categories";
 import { Category, Subcategory } from "@/types";
 
 export async function fetchCategories(): Promise<Category[]> {
+  if (!isSupabaseConfigured) {
+    return fallbackCategories;
+  }
+
   const { data, error } = await supabase
     .from("categories")
     .select(`
@@ -15,27 +20,34 @@ export async function fetchCategories(): Promise<Category[]> {
     throw new Error(`Failed to fetch categories: ${error.message}`);
   }
 
-  return (data ?? []).map(cat => ({
+  return (data ?? []).map((cat) => ({
     id: cat.id,
     name: cat.name,
     slug: cat.slug,
     description: cat.description || "",
-    image: "", // We can assign images later or fetch from a field if added
+    image: cat.image || "",
     displayOrder: cat.display_order,
-    subcategories: (cat.subcategories ?? []).map((sub: any) => ({
-      id: sub.id,
-      categoryId: sub.category_id,
-      name: sub.name,
-      slug: sub.slug,
-      description: sub.description,
-      displayOrder: sub.display_order,
-    })).sort((a: any, b: any) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
+    subcategories: (cat.subcategories ?? [])
+      .map((sub: any) => ({
+        id: sub.id,
+        categoryId: sub.category_id,
+        name: sub.name,
+        slug: sub.slug,
+        description: sub.description,
+        displayOrder: sub.display_order,
+      }))
+      .sort((a: any, b: any) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
   }));
 }
 
 export async function fetchSubcategories(categoryId?: string): Promise<Subcategory[]> {
+  if (!isSupabaseConfigured) {
+    const allSubs = fallbackCategories.flatMap((c) => c.subcategories || []);
+    return categoryId ? allSubs.filter((s) => s.categoryId === categoryId) : allSubs;
+  }
+
   let query = supabase.from("subcategories").select("*");
-  
+
   if (categoryId) {
     query = query.eq("category_id", categoryId);
   }
@@ -47,7 +59,7 @@ export async function fetchSubcategories(categoryId?: string): Promise<Subcatego
     throw new Error(`Failed to fetch subcategories: ${error.message}`);
   }
 
-  return (data ?? []).map(sub => ({
+  return (data ?? []).map((sub) => ({
     id: sub.id,
     categoryId: sub.category_id,
     name: sub.name,
@@ -57,16 +69,18 @@ export async function fetchSubcategories(categoryId?: string): Promise<Subcatego
   }));
 }
 
-// Category CRUD
-export async function createCategory(cat: Omit<Category, 'id'>) {
+export async function createCategory(cat: Omit<Category, "id">) {
   const { data, error } = await supabase
     .from("categories")
-    .insert([{
-      name: cat.name,
-      slug: cat.slug || cat.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, ""),
-      description: cat.description,
-      display_order: cat.displayOrder || 0
-    }])
+    .insert([
+      {
+        name: cat.name,
+        slug: cat.slug || cat.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, ""),
+        description: cat.description,
+        image: cat.image || null,
+        display_order: cat.displayOrder || 0,
+      },
+    ])
     .select()
     .single();
 
@@ -81,7 +95,8 @@ export async function updateCategory(id: string, cat: Partial<Category>) {
       name: cat.name,
       slug: cat.slug,
       description: cat.description,
-      display_order: cat.displayOrder
+      image: cat.image,
+      display_order: cat.displayOrder,
     })
     .eq("id", id)
     .select()
@@ -96,17 +111,18 @@ export async function deleteCategory(id: string) {
   if (error) throw error;
 }
 
-// Subcategory CRUD
-export async function createSubcategory(sub: Omit<Subcategory, 'id'>) {
+export async function createSubcategory(sub: Omit<Subcategory, "id">) {
   const { data, error } = await supabase
     .from("subcategories")
-    .insert([{
-      category_id: sub.categoryId,
-      name: sub.name,
-      slug: sub.slug || sub.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, ""),
-      description: sub.description,
-      display_order: sub.displayOrder || 0
-    }])
+    .insert([
+      {
+        category_id: sub.categoryId,
+        name: sub.name,
+        slug: sub.slug || sub.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, ""),
+        description: sub.description,
+        display_order: sub.displayOrder || 0,
+      },
+    ])
     .select()
     .single();
 
@@ -121,7 +137,7 @@ export async function updateSubcategory(id: string, sub: Partial<Subcategory>) {
       name: sub.name,
       slug: sub.slug,
       description: sub.description,
-      display_order: sub.displayOrder
+      display_order: sub.displayOrder,
     })
     .eq("id", id)
     .select()

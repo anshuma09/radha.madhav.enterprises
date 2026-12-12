@@ -40,13 +40,13 @@ export const ExpenseVoucherTemplate: React.FC<ExpenseVoucherTemplateProps> = ({
       <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pb-4 border-b border-gray-200 mt-1">
         <div>
           <span className="text-xl font-serif font-bold text-gray-900 tracking-tight">
-            Filora Luxe
+            Radha Madhav Enterprises
           </span>
-          <p className="text-[11px] uppercase tracking-widest text-rose font-medium mt-0.5">
-            Handmade Luxury Crochet
+          <p className="text-[11px] uppercase tracking-widest text-gold font-medium mt-0.5">
+            Wholesale &amp; Retail Supply Solutions
           </p>
           <p className="text-[11px] text-gray-500 mt-0.5">
-            Accounts & Expense Verification Department
+            Accounts &amp; Expense Verification Department
           </p>
         </div>
 
@@ -209,7 +209,7 @@ export const ExpenseVoucherTemplate: React.FC<ExpenseVoucherTemplateProps> = ({
       <div className="mt-6 pt-4 border-t border-dashed border-gray-300 grid grid-cols-2 gap-6 text-center text-xs">
         <div>
           <div className="h-8 flex items-end justify-center">
-            <span className="font-serif italic text-xs text-gray-500">Filora Luxe Admin</span>
+            <span className="font-serif italic text-xs text-gray-500">Radha Madhav Admin</span>
           </div>
           <div className="border-t border-gray-300 pt-1 text-gray-500 text-[11px] font-medium">
             Prepared & Verified By

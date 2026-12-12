@@ -115,17 +115,27 @@ export default function AdminOrdersPage() {
               ) : (
                 filteredOrders.map((order) => {
                   const linkedInvoice = invoices.find(
-                    (inv) => inv.orderId === order.id || inv.orderNumber === order.id || inv.orderNumber === order.id.replace("ORD-", "FL-")
+                    (inv) => inv.orderId === order.id || inv.orderNumber === order.id
                   );
 
                   return (
                     <tr key={order.id} className="hover:bg-secondary/10 transition-colors">
                       <td className="px-6 py-4 font-medium text-foreground">
-                        {order.id}
+                        <div className="flex flex-col gap-1">
+                          <span>{order.id}</span>
+                          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded w-fit ${
+                            order.orderType === 'wholesale' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'
+                          }`}>
+                            {order.orderType || 'retail'}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex flex-col">
                           <span className="font-medium">{order.shippingAddress.name}</span>
+                          {order.companyName && (
+                            <span className="text-[11px] font-semibold text-navy">{order.companyName}</span>
+                          )}
                           <span className="text-xs text-foreground/40">{new Date(order.createdAt).toLocaleDateString()}</span>
                         </div>
                       </td>
@@ -169,36 +179,39 @@ export default function AdminOrdersPage() {
                       <td className="px-6 py-4">
                         <div className="flex flex-col gap-1">
                           <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full w-fit ${
-                            order.paymentMethod === 'upi' ? 'bg-blue-50 text-blue-600' : 
-                            order.paymentMethod === 'cod' ? 'bg-amber-50 text-amber-600' : 
-                            'bg-primary/10 text-foreground/40'
+                            order.paymentMethod === 'bank_transfer' ? 'bg-indigo-50 text-indigo-700' :
+                            order.paymentMethod === 'upi' ? 'bg-emerald-50 text-emerald-700' :
+                            'bg-slate-100 text-slate-700'
                           }`}>
-                            {order.paymentMethod || 'Credit Card'}
+                            {order.paymentMethod === 'bank_transfer'
+                              ? 'Bank Transfer'
+                              : order.paymentMethod === 'upi'
+                                ? 'UPI QR'
+                                : order.paymentMethod || 'UPI'}
                           </span>
                           {order.utrNumber && (
-                            <span className="text-[10px] font-mono bg-secondary/50 px-1.5 py-0.5 rounded text-foreground/70 border border-secondary">
+                            <span className="text-[11px] font-mono font-semibold bg-amber-50 px-2 py-0.5 rounded text-amber-900 border border-amber-200 w-fit">
                               UTR: {order.utrNumber}
                             </span>
                           )}
-                          {order.upiScreenshotUrl && !order.utrNumber && (
+                          {order.upiScreenshotUrl && (
                             <a 
                               href={order.upiScreenshotUrl} 
                               target="_blank" 
                               rel="noopener noreferrer"
-                              className="text-xs text-rose hover:underline flex items-center gap-1"
+                              className="text-xs text-navy font-medium hover:underline flex items-center gap-1"
                             >
                               <ImageIcon className="w-3 h-3" />
-                              View Proof
+                              View Screenshot
                             </a>
                           )}
                         </div>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex flex-col text-[10px] text-foreground/60 leading-tight">
-                          <span>GST: {formatPrice(order.gstAmount || 0)}</span>
-                          <span>Del: {formatPrice(order.deliveryCharge || 0)}</span>
+                          <span>Shipping: {formatPrice(order.deliveryCharge || 0)}</span>
                           {order.gift_wrap_charge && order.gift_wrap_charge > 0 ? (
-                            <span className="text-rose font-medium">GW: {formatPrice(order.gift_wrap_charge)}</span>
+                            <span className="text-rose font-medium">Note/Pack: {formatPrice(order.gift_wrap_charge)}</span>
                           ) : null}
                         </div>
                       </td>
@@ -207,30 +220,40 @@ export default function AdminOrdersPage() {
                           Number(order.total || 0) - 
                           Number(order.discountAmount || 0) + 
                           Number(order.deliveryCharge || 0) + 
-                          Number(order.gstAmount || 0) + 
                           Number(order.gift_wrap_charge || 0)
                         )}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2">
                           <select
                             value={order.status}
                             disabled={statusLoading === order.id}
-                            onChange={(e) => handleStatusChange(order.id, e.target.value as any)}
+                            onChange={(e) => handleStatusChange(order.id, e.target.value as 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled')}
                             className={`appearance-none border text-xs font-medium uppercase tracking-wider rounded-md px-3 py-1.5 focus:outline-none focus:ring-1 transition-all ${
                               order.status === 'delivered' ? 'bg-sage/10 text-sage border-sage/30' :
                               order.status === 'shipped' ? 'bg-blue-100 text-blue-700 border-blue-300' :
-                              order.status === 'processing' ? 'bg-amber-100 text-amber-700 border-amber-300' :
+                              order.status === 'processing' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' :
                               order.status === 'cancelled' ? 'bg-rose/10 text-rose border-rose/30' :
-                              'bg-primary/20 text-foreground/70 border-secondary'
+                              'bg-amber-50 text-amber-800 border-amber-200'
                             }`}
                           >
-                            <option value="pending">Pending</option>
-                            <option value="processing">Processing</option>
+                            <option value="pending">Pending Verification</option>
+                            <option value="processing">Confirmed</option>
                             <option value="shipped">Shipped</option>
                             <option value="delivered">Delivered</option>
                             <option value="cancelled">Cancelled</option>
                           </select>
+                          {order.status === 'pending' && (
+                            <button
+                              type="button"
+                              disabled={statusLoading === order.id}
+                              onClick={() => handleStatusChange(order.id, 'processing')}
+                              className="px-2.5 py-1.5 rounded-md bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 transition-colors"
+                              title="Verify UPI UTR & mark order Confirmed"
+                            >
+                              Verify &amp; Confirm
+                            </button>
+                          )}
                           {statusLoading === order.id && <Loader2 className="w-4 h-4 animate-spin text-foreground/50" />}
                         </div>
                       </td>

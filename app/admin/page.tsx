@@ -47,29 +47,29 @@ export default function AdminDashboardPage() {
     { label: "Conversion Rate", value: stats?.conversionRate || 0, isCurrency: false, isPercent: true, icon: TrendingUp, trend: stats?.conversionTrend || "+0%" },
   ];
   return (
-    <div className="space-y-8">
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-serif font-semibold text-foreground">Dashboard</h1>
-        <div className="text-sm text-foreground/60">
+    <div className="space-y-6 sm:space-y-8">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+        <h1 className="text-2xl sm:text-3xl font-serif font-semibold text-foreground">Dashboard</h1>
+        <div className="text-xs sm:text-sm text-foreground/60">
           Last updated: {new Date().toLocaleString()}
         </div>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
         {dashboardStats.map((stat, i) => (
-          <div key={i} className="bg-white p-6 rounded-xl border border-secondary shadow-sm">
-            <div className="flex justify-between items-start mb-4">
-              <div className="p-3 bg-rose/10 rounded-lg text-rose">
-                <stat.icon className="w-6 h-6" />
+          <div key={i} className="bg-white p-4 sm:p-6 rounded-xl border border-secondary shadow-sm">
+            <div className="flex justify-between items-start mb-3 sm:mb-4">
+              <div className="p-2 sm:p-3 bg-rose/10 rounded-lg text-rose">
+                <stat.icon className="w-4 h-4 sm:w-6 sm:h-6" />
               </div>
-              <span className="text-sm font-medium text-sage bg-sage/10 px-2 py-1 rounded">
+              <span className="text-[10px] sm:text-sm font-medium text-sage bg-sage/10 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded">
                 {stat.trend}
               </span>
             </div>
             <div>
-              <p className="text-sm font-medium text-foreground/60 mb-1">{stat.label}</p>
-              <h3 className="text-2xl font-semibold">
+              <p className="text-xs sm:text-sm font-medium text-foreground/60 mb-1 truncate">{stat.label}</p>
+              <h3 className="text-lg sm:text-2xl font-semibold">
                 {stat.isCurrency ? formatPrice(stat.value) : stat.isPercent ? `${stat.value}%` : stat.value}
               </h3>
             </div>
@@ -79,27 +79,37 @@ export default function AdminDashboardPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Recent Orders - Live */}
-        <div className="lg:col-span-2 bg-white rounded-xl border border-secondary shadow-sm p-6 line-clamp-2 min-h-64 flex flex-col items-center">
-          <h2 className="text-xl font-serif font-semibold mb-4 w-full self-start">Recent Orders</h2>
+        <div className="lg:col-span-2 bg-white rounded-xl border border-secondary shadow-sm p-6 min-h-64 flex flex-col">
+          <h2 className="text-xl font-serif font-bold mb-4 w-full">Recent Orders</h2>
           <div className="space-y-4 w-full">
             {stats?.recentOrders && stats.recentOrders.length > 0 ? (
-              stats.recentOrders.map((order: any) => (
+              stats.recentOrders.map((order: {
+                id: string;
+                final_amount?: number | null;
+                total?: number | null;
+                discount_amount?: number | null;
+                delivery_charge?: number | null;
+                gift_wrap_charge?: number | null;
+                status?: string;
+                profiles?: { email?: string } | null;
+              }) => (
                 <div key={order.id} className="flex justify-between items-center py-3 border-b border-secondary last:border-0 last:pb-0">
                   <div className="flex flex-col">
-                    <span className="font-medium text-sm">Order #{order.id}</span>
-                    <span className="text-xs text-foreground/50">{order.profiles?.email || "Customer"}</span>
+                    <span className="font-semibold text-sm">Order #{order.id}</span>
+                    <span className="text-xs text-muted-foreground">{order.profiles?.email || "Client"}</span>
                   </div>
                   <div className="text-right">
-                    <span className="font-medium text-sm">
+                    <span className="font-semibold text-sm">
                       {formatPrice(
-                        Number(order.total || 0) - 
-                        Number(order.discount_amount || 0) + 
-                        Number(order.delivery_charge || 0) + 
-                        Number(order.gst_amount || 0) + 
-                        Number(order.gift_wrap_charge || 0)
+                        order.final_amount != null
+                          ? Number(order.final_amount)
+                          : Number(order.total || 0) -
+                            Number(order.discount_amount || 0) +
+                            Number(order.delivery_charge || 0) +
+                            Number(order.gift_wrap_charge || 0)
                       )}
                     </span>
-                    <span className="block text-xs text-sage capitalize mt-0.5">{order.status}</span>
+                    <span className="block text-xs text-emerald-700 font-medium capitalize mt-0.5">{order.status === "processing" ? "Confirmed" : order.status}</span>
                   </div>
                 </div>
               ))

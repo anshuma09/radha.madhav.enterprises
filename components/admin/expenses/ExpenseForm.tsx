@@ -15,12 +15,12 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({ expense, onChange }) =
   );
 
   const presets = [
-    { title: "Yarn & Raw Material Restock", category: "raw_materials" as ExpenseCategory },
-    { title: "Rigid Packaging Boxes & Ribbons", category: "packaging" as ExpenseCategory },
-    { title: "Courier Shipping Wallet Recharge", category: "shipping_logistics" as ExpenseCategory },
-    { title: "Instagram & Meta Ads Campaign", category: "marketing_ads" as ExpenseCategory },
-    { title: "Crochet Hooks & Tools", category: "tools_equipment" as ExpenseCategory },
-    { title: "Artisan Wages & Production Help", category: "salaries_wages" as ExpenseCategory },
+    { title: "Wholesale Inventory Restock", category: "raw_materials" as ExpenseCategory },
+    { title: "Corrugated Cartons & Packing Tape", category: "packaging" as ExpenseCategory },
+    { title: "Freight & Courier Dispatch Recharge", category: "shipping_logistics" as ExpenseCategory },
+    { title: "B2B Outreach & Digital Marketing", category: "marketing_ads" as ExpenseCategory },
+    { title: "Warehouse Equipment & Scanners", category: "tools_equipment" as ExpenseCategory },
+    { title: "Staff Salaries & Operations Payroll", category: "salaries_wages" as ExpenseCategory },
   ];
 
   const handleApplyPreset = (preset: typeof presets[0]) => {

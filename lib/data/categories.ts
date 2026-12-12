@@ -3,127 +3,83 @@ import { Category } from "@/types";
 export const categories: Category[] = [
   {
     id: "c1000000-0000-0000-0000-000000000001",
-    name: "Toys & Amigurumi",
-    slug: "toys-amigurumi",
-    description: "Handcrafted crochet plushies, dolls, and figurines.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/toys%20and%20amigurumi.jpeg"
+    name: "Mobile And Computer Accessories",
+    slug: "mobile-computer-accessories",
+    description: "Hard-shell cable organizers, chargers, tech pouches, stands, and everyday device essentials.",
+    image: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&q=80&w=900",
+    displayOrder: 1,
+    subcategories: [],
   },
   {
     id: "c1000000-0000-0000-0000-000000000002",
-    name: "Accessories",
-    slug: "accessories",
-    description: "Wearable crochet pieces for every season.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/accsessory.jpeg",
-    subcategories: [
-      {
-        id: "c1000000-0000-0000-0000-000000000101",
-        categoryId: "c1000000-0000-0000-0000-000000000002",
-        name: "Clips",
-        slug: "clips",
-        description: "Beautifiul handmade crochet hair clips."
-      },
-      {
-        id: "c1000000-0000-0000-0000-000000000102",
-        categoryId: "c1000000-0000-0000-0000-000000000002",
-        name: "Hairbands",
-        slug: "hairbands",
-        description: "Elegant and comfortable crochet hairbands."
-      }
-    ]
+    name: "Home And Kitchen",
+    slug: "home-and-kitchen",
+    description: "Laundry pods, shoe wash bags, cleaning brushes, microfiber cloths, and smart home utility items.",
+    image: "https://images.unsplash.com/photo-1556911220-bff31c812dba?auto=format&fit=crop&q=80&w=900",
+    displayOrder: 2,
+    subcategories: [],
   },
   {
     id: "c1000000-0000-0000-0000-000000000003",
-    name: "Bags & Storage",
-    slug: "bags-storage",
-    description: "Stunning handmade bags, totes, and pouches.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/bags.jpeg"
+    name: "Toys And Games",
+    slug: "toys-and-games",
+    description: "Engaging educational toys, indoor games, and kids activity sets for retail & wholesale buyers.",
+    image: "https://images.unsplash.com/photo-1566576912321-d58ddd7a6088?auto=format&fit=crop&q=80&w=900",
+    displayOrder: 3,
+    subcategories: [],
   },
   {
     id: "c1000000-0000-0000-0000-000000000004",
-    name: "Home & Living",
-    slug: "home-living",
-    description: "Crochet décor to elevate your living spaces.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/home%20nd%20living.jpeg"
+    name: "Beauty Products",
+    slug: "beauty-products",
+    description: "Bath loofahs, satin scrunchies, hair claw clips, silicone scrubbers, shower caps & self-care tools.",
+    image: "https://images.unsplash.com/photo-1596462502278-27bfdc403348?auto=format&fit=crop&q=80&w=900",
+    displayOrder: 4,
+    subcategories: [],
   },
   {
     id: "c1000000-0000-0000-0000-000000000005",
-    name: "Gifts & Decor",
-    slug: "gifts-decor",
-    description: "Thoughtful handcrafted gifts and decorative items.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/gifts%20and%20decor.jpeg"
+    name: "Baby Products",
+    slug: "baby-products",
+    description: "Gentle daily care, bath, feeding, and nursery comfort essentials curated for safety.",
+    image: "https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?auto=format&fit=crop&q=80&w=900",
+    displayOrder: 5,
+    subcategories: [],
   },
   {
     id: "c1000000-0000-0000-0000-000000000006",
-    name: "Utility Products",
-    slug: "utility-products",
-    description: "Practical everyday crochet essentials.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/Utility%20products.jpeg"
+    name: "Office And Stationery",
+    slug: "office-and-stationery",
+    description: "Notebooks, desk organizers, writing instruments, files, and everyday workplace stationery.",
+    image: "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&q=80&w=900",
+    displayOrder: 6,
+    subcategories: [],
   },
   {
     id: "c1000000-0000-0000-0000-000000000007",
-    name: "Custom & Personalized",
-    slug: "custom-personalized",
-    description: "Made-to-order pieces tailored just for you.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/custom%20and%20personalised.jpeg"
+    name: "Gifts",
+    slug: "gifts",
+    description: "Curated return gifts, festive hampers, corporate welcome kits, and customized gift sets.",
+    image: "https://images.unsplash.com/photo-1513885535751-8b9238bd345a?auto=format&fit=crop&q=80&w=900",
+    displayOrder: 7,
+    subcategories: [],
   },
   {
     id: "c1000000-0000-0000-0000-000000000008",
-    name: "Seasonal Collection",
-    slug: "seasonal-collection",
-    description: "Limited edition festive and seasonal drops.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/seasonal.png"
+    name: "Bags",
+    slug: "bags",
+    description: "Travel pouches, shoe laundry bags, laptop sleeves, multipurpose organizers, and totes.",
+    image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&q=80&w=900",
+    displayOrder: 8,
+    subcategories: [],
   },
   {
     id: "c1000000-0000-0000-0000-000000000009",
-    name: "Art & Premium",
-    slug: "art-premium",
-    description: "Museum-quality crochet art and collector pieces.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/art.jpeg"
+    name: "Packing Materials",
+    slug: "packing-materials",
+    description: "Corrugated dispatch cartons, BOPP tapes, courier bags, and transit protection supplies.",
+    image: "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&q=80&w=900",
+    displayOrder: 9,
+    subcategories: [],
   },
-  {
-    id: "c1000000-0000-0000-0000-000000000010",
-    name: "DIY & Supplies",
-    slug: "diy-supplies",
-    description: "Everything you need to start your crochet journey.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/diy.jpeg"
-  },
-  {
-    id: "c1000000-0000-0000-0000-000000000011",
-    name: "Spiritual",
-    slug: "spiritual",
-    description: "Handcrafted items for spiritual wellness and decor.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/spiritual;.png",
-    subcategories: [
-      {
-        id: "c1000000-0000-0000-0000-000000001101",
-        categoryId: "c1000000-0000-0000-0000-000000000011",
-        name: "Laddu Gopal Dresses",
-        slug: "laddu-gopal-dresses",
-        description: "Handmade crochet dresses for Laddu Gopal."
-      }
-    ]
-  },
-  {
-    id: "c1000000-0000-0000-0000-000000000012",
-    name: "Wearables",
-    slug: "wearables",
-    description: "Stay cozy and stylish with our crochet wearables.",
-    image: "https://mpewokuvkijukarwcgci.supabase.co/storage/v1/object/public/products/homepage/categories/seasonal%20collection.jpeg",
-    subcategories: [
-      {
-        id: "c1000000-0000-0000-0000-000000001201",
-        categoryId: "c1000000-0000-0000-0000-000000000012",
-        name: "Socks",
-        slug: "socks",
-        description: "Warm and comfortable crochet socks."
-      },
-      {
-        id: "c1000000-0000-0000-0000-000000001202",
-        categoryId: "c1000000-0000-0000-0000-000000000012",
-        name: "Mufflers",
-        slug: "mufflers",
-        description: "Elegant and cozy crochet mufflers."
-      }
-    ]
-  }
 ];

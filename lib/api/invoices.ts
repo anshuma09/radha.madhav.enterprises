@@ -1,37 +1,38 @@
-import { supabase } from "@/lib/supabaseClient";
+import { supabase, isSupabaseConfigured } from "@/lib/supabaseClient";
 import { Invoice, InvoiceSettings, InvoiceStatus } from "@/types/invoice";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/config";
 
 export const DEFAULT_INVOICE_SETTINGS: InvoiceSettings = {
   id: "default",
   business: {
-    name: "Filora Luxe",
-    tagline: "HANDMADE LUXURY CROCHET",
-    address: "Handcrafted with ♥ in India",
-    cityStatePin: "India",
-    email: "filoraluxe@yahoo.com",
-    phone: "+91 98765 43210",
-    website: "filoraluxe.in",
-    instagram: "@filora.luxe",
+    name: DEFAULT_STORE_SETTINGS.business.companyName,
+    tagline: DEFAULT_STORE_SETTINGS.business.tagline.toUpperCase(),
+    address: DEFAULT_STORE_SETTINGS.business.address,
+    cityStatePin: DEFAULT_STORE_SETTINGS.business.cityStatePin,
+    email: DEFAULT_STORE_SETTINGS.business.supportEmail,
+    phone: DEFAULT_STORE_SETTINGS.business.phone,
+    website: DEFAULT_STORE_SETTINGS.business.website,
+    instagram: "",
     gstin: "",
     logoUrl: "/logo.png"
   },
   defaults: {
-    invoicePrefix: "INV-",
-    orderPrefix: "FL-",
+    invoicePrefix: "BILL-",
+    orderPrefix: DEFAULT_STORE_SETTINGS.operations.orderPrefix,
     startingNumber: 1,
     defaultPaymentMethod: "upi",
     defaultPaymentStatus: "pending",
-    defaultNotes: "Thank you for supporting small handmade luxury business!",
+    defaultNotes: "Thank you for your business with Radha Madhav Enterprises.",
     defaultTaxEnabled: false,
     defaultTaxRate: 0
   },
   appearance: {
-    primaryColor: "#c06c74",
-    secondaryColor: "#faf9f7",
-    fontFamily: "Playfair Display, serif",
+    primaryColor: "#0F172A",
+    secondaryColor: "#F8FAFC",
+    fontFamily: "Plus Jakarta Sans, Inter, sans-serif",
     logoUrl: "/logo.png",
-    footerText: "Thank you for choosing handmade. ♡\nEvery Filora Luxe piece is handcrafted, so small variations are part of what makes your piece unique.",
-    careInstructions: "Hand wash gently • Dry flat • Reshape while damp • Do not wring"
+    footerText: "Thank you for choosing Radha Madhav Enterprises, Vrindavan.\nAll goods are supplied on a strict non-GST commercial billing basis.",
+    careInstructions: "Strict No Return Policy • Report damaged or wrong items on WhatsApp (+91 98968 32066) within 2 hours of delivery with continuous unboxing video proof."
   },
   visibility: {
     showLogo: true,
@@ -47,20 +48,25 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettings = {
     showCareInstructions: true,
     showSignature: true,
     signatureTitle: "Authorized Signatory",
-    signatureName: "Anshuma • Founder & Creator"
+    signatureName: "For Radha Madhav Enterprises"
   },
   updatedAt: new Date().toISOString()
 };
 
-const LOCAL_STORAGE_KEY_INVOICES = "filora_luxe_invoices_v1";
-const LOCAL_STORAGE_KEY_SETTINGS = "filora_luxe_invoice_settings_v1";
+import { IS_DEMO_MODE } from "@/lib/demo";
+import { getDemoInvoices } from "@/lib/data/demoData";
+
+const LOCAL_STORAGE_KEY_INVOICES = "rme_invoices_v1";
+const LOCAL_STORAGE_KEY_SETTINGS = "rme_invoice_settings_v1";
 
 // Helper for local storage access
 function getLocalInvoices(): Invoice[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY_INVOICES);
-    return raw ? JSON.parse(raw) : [];
+    if (raw) return JSON.parse(raw);
+    if (IS_DEMO_MODE) return getDemoInvoices();
+    return [];
   } catch (err) {
     console.error("Failed to parse local invoices:", err);
     return [];
@@ -80,12 +86,13 @@ function setLocalInvoices(invoices: Invoice[]) {
 // INVOICE SETTINGS API
 // ----------------------------------------------------
 export async function fetchInvoiceSettings(): Promise<InvoiceSettings> {
-  try {
-    const { data, error } = await supabase
-      .from("invoice_settings")
-      .select("*")
-      .eq("id", "default")
-      .single();
+  if (isSupabaseConfigured) {
+    try {
+      const { data, error } = await supabase
+        .from("invoice_settings")
+        .select("*")
+        .eq("id", "default")
+        .single();
 
     if (!error && data) {
       return {
@@ -97,8 +104,9 @@ export async function fetchInvoiceSettings(): Promise<InvoiceSettings> {
         updatedAt: data.updated_at || new Date().toISOString()
       };
     }
-  } catch (err) {
-    console.warn("[fetchInvoiceSettings] DB query failed, checking localStorage fallback:", err);
+    } catch (err) {
+      console.warn("[fetchInvoiceSettings] DB query failed, checking localStorage fallback:", err);
+    }
   }
 
   // Local storage fallback

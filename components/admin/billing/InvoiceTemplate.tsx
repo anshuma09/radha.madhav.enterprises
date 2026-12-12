@@ -11,21 +11,21 @@ interface InvoiceTemplateProps {
 
 export const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ invoice, isPdfView = false }) => {
   const business = invoice.business || {
-    name: "Filora Luxe",
-    tagline: "HANDMADE LUXURY CROCHET",
-    address: "Handcrafted with ♥ in India",
-    cityStatePin: "Punjab, India",
-    email: "filoraluxe@yahoo.com",
-    phone: "+91 9888812872",
-    website: "filoraluxe.in",
-    instagram: "@filora.luxe",
+    name: "Radha Madhav Enterprises",
+    tagline: "WHOLESALE & RETAIL SUPPLY SOLUTIONS",
+    address: "#162 Basera Baikunth",
+    cityStatePin: "Vrindavan, Uttar Pradesh - 281121, India",
+    email: "radhamadhav.enterprises19@gmail.com",
+    phone: "+91 98968 32066",
+    website: "radhamadhaventerprises.in",
+    instagram: "",
     gstin: "",
     logoUrl: "/logo.png"
   };
 
   const customer = invoice.customer || {
-    name: "Customer Name",
-    email: "customer@example.com",
+    name: "Client / Shop Name",
+    email: "client@example.com",
     phone: "",
     address: "Shipping Address",
     city: "City",
@@ -42,14 +42,14 @@ export const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ invoice, isPdf
     showShipping: true,
     showCustomerPhone: true,
     showCustomerEmail: true,
-    showCustomerGstin: true,
+    showCustomerGstin: false,
     showNotes: true,
     showPaymentRef: true,
     showDueDate: true,
     showCareInstructions: true,
     showSignature: true,
     signatureTitle: "Authorized Signatory",
-    signatureName: "Anshuma • Founder & Creator"
+    signatureName: "For Radha Madhav Enterprises"
   };
 
   const payment = invoice.payment || {
@@ -60,8 +60,7 @@ export const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ invoice, isPdf
     transactionId: ""
   };
 
-  // Rose brand color matching the edit button
-  const brandColor = "#c06c74";
+  const brandColor = "#2E2925";
 
   const formattedDate = invoice.invoiceDate
     ? new Date(invoice.invoiceDate).toLocaleDateString("en-IN", {
@@ -82,42 +81,36 @@ export const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ invoice, isPdf
   return (
     <div
       id="invoice-template-printable"
-      className={`mx-auto bg-white text-[#36322E] font-sans border border-secondary/60 shadow-lg relative flex flex-col justify-between ${
+      className={`mx-auto bg-white text-[#26221E] font-sans border border-secondary/60 shadow-lg relative flex flex-col justify-between ${
         isPdfView ? "w-[210mm] min-h-[297mm] p-10" : "w-full max-w-[800px] p-6 sm:p-10 rounded-xl"
       }`}
-      style={{ backgroundColor: "#FFFFFF", color: "#36322E" }}
+      style={{ backgroundColor: "#FFFFFF", color: "#26221E" }}
     >
       <div>
         {/* Top Header & Branding Bar */}
         <div
           className="border-b-2 pb-6 mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6"
-          style={{ borderColor: `${brandColor}40` }}
+          style={{ borderColor: `${brandColor}30` }}
         >
           <div className="flex items-center gap-4">
             {/* Brand Logo */}
             {vis.showLogo !== false && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={business.logoUrl || "/logo.png"}
-                alt={business.name || "Filora Luxe"}
-                className="h-16 sm:h-20 w-auto object-contain flex-shrink-0"
+                src={!business.logoUrl || business.logoUrl === "/logo.svg" ? "/logo.png" : business.logoUrl}
+                alt={business.name || "Radha Madhav Enterprises"}
+                className="h-16 sm:h-20 w-auto object-contain flex-shrink-0 rounded-full"
               />
             )}
             <div>
               <h1
-                className="font-serif text-3xl sm:text-4xl font-bold tracking-tight uppercase"
+                className="font-serif text-2xl sm:text-3xl font-bold tracking-tight uppercase"
                 style={{ color: brandColor }}
               >
-                {business.name || "FILORA LUXE"}
+                {business.name || "RADHA MADHAV ENTERPRISES"}
               </h1>
-              <p className="text-xs font-semibold text-[#8c8273] tracking-widest uppercase mt-1">
-                {business.tagline || "HANDMADE LUXURY CROCHET"}
-              </p>
-              <p
-                className="text-xs italic mt-1 font-serif"
-                style={{ color: brandColor }}
-              >
-                &quot;A brand by Anshuma • Handcrafted with ♥ in India&quot;
+              <p className="text-xs font-semibold text-[#B45309] tracking-widest uppercase mt-1">
+                {business.tagline || "WHOLESALE & RETAIL SUPPLY SOLUTIONS"}
               </p>
             </div>
           </div>
@@ -127,7 +120,7 @@ export const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ invoice, isPdf
               className="text-xs font-bold uppercase tracking-widest"
               style={{ color: brandColor }}
             >
-              TAX INVOICE
+              COMMERCIAL BILL
             </span>
             <div className="mt-2 space-y-1 text-xs">
               <p className="font-mono text-sm font-bold text-foreground">
@@ -430,10 +423,10 @@ export const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ invoice, isPdf
           <div className="flex justify-end mb-6">
             <div className="text-center min-w-[200px]">
               <div
-                className="font-serif italic text-2xl tracking-wide mb-1"
-                style={{ color: brandColor, fontFamily: "Playfair Display, serif" }}
+                className="font-serif italic text-lg tracking-wide mb-1"
+                style={{ color: brandColor }}
               >
-                {vis.signatureName || "Anshuma"}
+                {vis.signatureName || business.name || "Radha Madhav Enterprises"}
               </div>
               <div
                 className="border-t w-full my-1"
@@ -442,44 +435,50 @@ export const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ invoice, isPdf
               <p className="text-[11px] font-bold uppercase tracking-wider text-foreground/70">
                 {vis.signatureTitle || "Authorized Signatory"}
               </p>
-              <p className="text-[10px] text-foreground/50 italic">For Filora Luxe</p>
+              <p className="text-[10px] text-foreground/50 italic">
+                For {business.name || "Radha Madhav Enterprises"}
+              </p>
             </div>
           </div>
         )}
       </div>
 
-      {/* Footer Branding & Care Instructions */}
+      {/* Footer Branding & Commercial Dispatch Terms */}
       <div
         className="border-t pt-6 mt-6 text-center space-y-3"
         style={{ borderColor: `${brandColor}30` }}
       >
-        <p className="font-serif text-sm font-semibold italic" style={{ color: brandColor }}>
-          Thank you for choosing handmade. ♡
+        <p className="font-serif text-sm font-semibold" style={{ color: brandColor }}>
+          Thank you for your business with {business.name || "Radha Madhav Enterprises"}.
         </p>
-        <p className="text-[11px] text-[#8c8273] max-w-lg mx-auto leading-relaxed">
-          Every Filora Luxe piece is handcrafted, so small variations are part of what makes your piece unique.
+        <p className="text-[11px] text-slate-500 max-w-lg mx-auto leading-relaxed">
+          All goods are supplied on a strict non-GST commercial billing basis with No Return Policy.
         </p>
 
         {vis.showCareInstructions && (
-          <div className="bg-[#FAF9F7] py-2 px-4 rounded-md inline-block max-w-full">
+          <div className="bg-slate-50 py-2 px-4 rounded-md inline-block max-w-full border border-slate-200">
             <span
               className="text-[10px] font-bold tracking-wider uppercase mr-2"
               style={{ color: brandColor }}
             >
-              CARE:
+              DISPATCH TERMS:
             </span>
-            <span className="text-[11px] text-foreground/70 italic">
-              Hand wash gently • Dry flat • Reshape while damp • Do not wring
+            <span className="text-[11px] text-foreground/70">
+              Inspect shipment upon delivery • Report transit discrepancies within 24 hours with invoice reference
             </span>
           </div>
         )}
 
         <div className="pt-2 text-[11px] text-foreground/50 flex flex-wrap justify-center items-center gap-4 border-t border-secondary/30">
-          <span>{business.website || "filoraluxe.in"}</span>
+          <span>{business.website || "radhamadhaventerprises.com"}</span>
+          {business.phone && (
+            <>
+              <span>•</span>
+              <span>{business.phone}</span>
+            </>
+          )}
           <span>•</span>
-          <span>{business.instagram || "@filora.luxe"}</span>
-          <span>•</span>
-          <span>{business.email || "filoraluxe@yahoo.com"}</span>
+          <span>{business.email || "support@radhamadhaventerprises.com"}</span>
         </div>
       </div>
     </div>

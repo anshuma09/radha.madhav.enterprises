@@ -1,11 +1,11 @@
-import { supabase } from "@/lib/supabaseClient";
+import { supabase, isSupabaseConfigured } from "@/lib/supabaseClient";
+import { IS_DEMO_MODE } from "@/lib/demo";
+import { getDemoProducts, saveDemoProducts } from "@/lib/data/demoData";
 import { Product } from "@/types";
 
-// Single source of truth for mapping a DB row → Product type
 function mapRow(p: Record<string, any>): Product {
   const images = Array.isArray(p.images) ? (p.images as string[]).filter(Boolean) : [];
 
-  // Supabase returns joined data as objects or arrays depending on cardinality
   const getSlug = (val: any) => {
     if (!val) return "";
     if (Array.isArray(val)) return val[0]?.slug || "";
@@ -15,11 +15,16 @@ function mapRow(p: Record<string, any>): Product {
   return {
     id: p.id as string,
     name: p.name as string,
+    sku: p.sku || undefined,
+    unit: p.unit || "Unit",
     description: (p.description as string) || "",
     price: Number(p.price),
     comparePrice: p.compare_price ? Number(p.compare_price) : undefined,
-    category: p.category_slug || getSlug(p.categories) || "", 
-    subcategory: getSlug(p.subcategories) || "", 
+    wholesalePrice: p.wholesale_price ? Number(p.wholesale_price) : undefined,
+    moq: p.moq ? Number(p.moq) : undefined,
+    gstRate: p.gst_rate != null ? Number(p.gst_rate) : undefined,
+    category: p.category_slug || getSlug(p.categories) || "",
+    subcategory: getSlug(p.subcategories) || "",
     categoryId: p.category_id,
     subcategoryId: p.subcategory_id,
     images,
@@ -31,7 +36,12 @@ function mapRow(p: Record<string, any>): Product {
 }
 
 export async function fetchProducts(): Promise<Product[]> {
-  console.log("[fetchProducts] Querying Supabase products table...");
+  if (IS_DEMO_MODE) {
+    return getDemoProducts();
+  }
+  if (!isSupabaseConfigured) {
+    return [];
+  }
 
   const { data, error } = await supabase
     .from("products")
@@ -43,21 +53,22 @@ export async function fetchProducts(): Promise<Product[]> {
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.error("[fetchProducts] Error:", error.code, error.message, error.details);
+    console.error("[fetchProducts] Error:", error.code, error.message);
     throw new Error(`Failed to fetch products: ${error.message}`);
-  }
-
-  console.log(`[fetchProducts] Received ${data?.length ?? 0} rows from Supabase.`);
-  if (data && data.length > 0) {
-    console.log("[fetchProducts] Sample row:", JSON.stringify(data[0], null, 2));
   }
 
   return (data ?? []).map(mapRow);
 }
 
 export async function fetchProductById(id: string): Promise<Product | null> {
-  console.log(`[fetchProductById] Fetching product id=${id}`);
+  if (IS_DEMO_MODE) {
+    return getDemoProducts().find((p) => p.id === id) || null;
+  }
+  if (!isSupabaseConfigured) {
+    return null;
+  }
 
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
   const { data, error } = await supabase
     .from("products")
     .select(`
@@ -65,71 +76,94 @@ export async function fetchProductById(id: string): Promise<Product | null> {
       categories (slug, name),
       subcategories (slug, name)
     `)
-    .eq("id", id)
-    .single();
+    .eq(isUuid ? "id" : "slug", id)
+    .maybeSingle();
 
   if (error) {
-    if (error.code === "PGRST116") {
-      console.warn(`[fetchProductById] No product found with id=${id}`);
-      return null;
-    }
+    if (error.code === "PGRST116" || error.code === "22P02") return null;
     console.error("[fetchProductById] Error:", error.code, error.message);
     throw new Error(`Failed to fetch product ${id}: ${error.message}`);
   }
 
-  console.log(`[fetchProductById] Found: ${data?.name}`);
   return data ? mapRow(data) : null;
 }
 
-export async function createProduct(
-  product: Omit<Product, "id">
-): Promise<Product> {
-  const newId = `prod-${Date.now()}`;
+export async function createProduct(product: Omit<Product, "id">): Promise<Product> {
+  if (IS_DEMO_MODE) {
+    const newProd: Product = {
+      ...product,
+      id: `rme-demo-${Date.now()}`,
+    };
+    const list = getDemoProducts();
+    saveDemoProducts([newProd, ...list]);
+    return newProd;
+  }
+
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase is not configured.");
+  }
 
   const { data, error } = await supabase
     .from("products")
     .insert([
       {
         name: product.name,
+        sku: product.sku || null,
+        unit: product.unit || "Unit",
         description: product.description,
         price: product.price,
-        compare_price: product.comparePrice,
-        category_id: product.categoryId,
-        subcategory_id: product.subcategoryId,
+        compare_price: product.comparePrice ?? null,
+        wholesale_price: product.wholesalePrice ?? null,
+        moq: product.moq ?? 1,
+        gst_rate: product.gstRate ?? null,
+        category_id: product.categoryId || null,
+        subcategory_id: product.subcategoryId || null,
         images: product.images,
         featured: product.featured ?? false,
         in_stock: product.inStock,
         stock_count: product.stockCount || 0,
         tags: product.tags || [],
-        slug: product.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, ""),
+        slug: `${product.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, "")}-${Date.now().toString().slice(-4)}`,
       },
     ])
-    .select()
+    .select(`
+      *,
+      categories (slug, name),
+      subcategories (slug, name)
+    `)
     .single();
 
-  if (error) {
-    console.error("[createProduct] Error:", error.message);
-    throw error;
-  }
-
+  if (error) throw error;
   return mapRow(data);
 }
 
-export async function updateProduct(
-  id: string,
-  updates: Partial<Product>
-): Promise<Product> {
+export async function updateProduct(id: string, updates: Partial<Product>): Promise<Product> {
+  if (IS_DEMO_MODE) {
+    const list = getDemoProducts();
+    const updatedList = list.map((p) => (p.id === id ? { ...p, ...updates } : p));
+    saveDemoProducts(updatedList);
+    const found = updatedList.find((p) => p.id === id);
+    if (!found) throw new Error("Product not found");
+    return found;
+  }
+
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase is not configured.");
+  }
+
   const payload: Record<string, any> = {};
 
-  if (updates.name !== undefined) {
-    payload.name = updates.name;
-    payload.slug = updates.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, "");
-  }
+  if (updates.name !== undefined) payload.name = updates.name;
+  if (updates.sku !== undefined) payload.sku = updates.sku || null;
+  if (updates.unit !== undefined) payload.unit = updates.unit || "Unit";
   if (updates.description !== undefined) payload.description = updates.description;
   if (updates.price !== undefined) payload.price = updates.price;
-  if (updates.comparePrice !== undefined) payload.compare_price = updates.comparePrice;
-  if (updates.categoryId !== undefined) payload.category_id = updates.categoryId;
-  if (updates.subcategoryId !== undefined) payload.subcategory_id = updates.subcategoryId;
+  if (updates.comparePrice !== undefined) payload.compare_price = updates.comparePrice ?? null;
+  if (updates.wholesalePrice !== undefined) payload.wholesale_price = updates.wholesalePrice ?? null;
+  if (updates.moq !== undefined) payload.moq = updates.moq ?? 1;
+  if (updates.gstRate !== undefined) payload.gst_rate = updates.gstRate ?? null;
+  if (updates.categoryId !== undefined) payload.category_id = updates.categoryId || null;
+  if (updates.subcategoryId !== undefined) payload.subcategory_id = updates.subcategoryId || null;
   if (updates.images !== undefined) payload.images = updates.images;
   if (updates.featured !== undefined) payload.featured = updates.featured;
   if (updates.inStock !== undefined) payload.in_stock = updates.inStock;
@@ -140,22 +174,25 @@ export async function updateProduct(
     .from("products")
     .update(payload)
     .eq("id", id)
-    .select()
+    .select(`
+      *,
+      categories (slug, name),
+      subcategories (slug, name)
+    `)
     .single();
 
-  if (error) {
-    console.error("[updateProduct] Error:", error.message);
-    throw error;
-  }
-
+  if (error) throw error;
   return mapRow(data);
 }
 
 export async function deleteProduct(id: string): Promise<void> {
-  const { error } = await supabase.from("products").delete().eq("id", id);
-
-  if (error) {
-    console.error("[deleteProduct] Error:", error.message);
-    throw error;
+  if (IS_DEMO_MODE) {
+    saveDemoProducts(getDemoProducts().filter((p) => p.id !== id));
+    return;
   }
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase is not configured.");
+  }
+  const { error } = await supabase.from("products").delete().eq("id", id);
+  if (error) throw error;
 }

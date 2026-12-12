@@ -171,7 +171,7 @@ export function printInvoice(elementId: string) {
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Filora Luxe Invoice</title>
+        <title>Radha Madhav Enterprises Invoice</title>
         ${styles}
 
         <style>
@@ -226,17 +226,18 @@ export function shareInvoiceWhatsApp(
   invoiceNumber: string, 
   amount: number,
   invoiceIdOrToken?: string,
-  customerPhone?: string
+  customerPhone?: string,
+  companyName: string = "Radha Madhav Enterprises"
 ) {
-  const cleanName = customerName || "Valued Customer";
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://filoraluxe.in";
-  const invoiceUrl = invoiceIdOrToken ? `${origin}/invoice/${invoiceIdOrToken}` : "";
+  const cleanName = customerName || "Valued Client";
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const invoiceUrl = invoiceIdOrToken && origin ? `${origin}/invoice/${invoiceIdOrToken}` : "";
   
   const linkText = invoiceUrl 
     ? `\n\n📄 View & Download your Official PDF Invoice here:\n${invoiceUrl}` 
     : "";
 
-  const message = `Hi ${cleanName},\n\nThank you for choosing Filora Luxe. ♡\n\nYour invoice ${invoiceNumber} for ₹${amount.toLocaleString("en-IN")} is ready.${linkText}\n\nThank you for supporting handmade.`;
+  const message = `Dear ${cleanName},\n\nThank you for your business with ${companyName}.\n\nYour invoice ${invoiceNumber} for ₹${amount.toLocaleString("en-IN")} is ready.${linkText}\n\nRegards,\n${companyName}`;
 
   const cleanPhone = customerPhone ? customerPhone.replace(/[^0-9]/g, "") : "";
   const phoneParam = cleanPhone 

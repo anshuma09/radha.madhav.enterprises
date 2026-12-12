@@ -5,11 +5,12 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatPrice(price: number) {
+export function formatPrice(price: number, currencyCode = "INR") {
+  const safePrice = Number.isFinite(price) ? price : 0;
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
-    currency: "INR",
-    minimumFractionDigits: 1, // Show at least one decimal for things like .9
+    currency: currencyCode,
+    minimumFractionDigits: safePrice % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
-  }).format(price);
+  }).format(safePrice);
 }

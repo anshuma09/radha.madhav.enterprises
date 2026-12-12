@@ -164,7 +164,7 @@ export default function AdminBillingDashboardPage() {
         <div>
           <h1 className="text-3xl font-serif font-semibold">Invoice & Billing Management</h1>
           <p className="text-xs text-foreground/60 mt-1">
-            Manage handmade crochet order invoices, revenue, draft invoices, and settings.
+            Manage wholesale &amp; retail commercial bills, revenue tracking, drafts, and billing settings.
           </p>
         </div>
 

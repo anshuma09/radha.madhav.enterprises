@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { Loader } from "@/components/ui/Loader";
-import { Eye, EyeOff, AlertCircle } from "lucide-react";
+import { IS_DEMO_MODE } from "@/lib/demo";
+import { Eye, EyeOff, AlertCircle, Shield, UserCheck, Handshake } from "lucide-react";
 
-export default function LoginPage() {
+function LoginContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -16,20 +17,34 @@ export default function LoginPage() {
   const [errorStatus, setErrorStatus] = useState<"none" | "unverified" | "error">("none");
   const [errorMessage, setErrorMessage] = useState("");
 
-  const { login, loginWithGoogle, user, isAdmin, resendVerification } = useAuth();
+  const { login, loginAsDemo, loginWithGoogle, user, isAdmin, resendVerification } = useAuth();
   const { addToast } = useToast();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectParam = searchParams?.get("redirect") || "";
 
-  // Redirect once the auth state actually resolves with a real user
   useEffect(() => {
     if (user) {
-      if (isAdmin) {
+      if (redirectParam) {
+        router.push(redirectParam);
+      } else if (isAdmin) {
         router.push("/admin");
+      } else if (user.role === "partner") {
+        router.push("/partner");
       } else {
         router.push("/profile");
       }
     }
-  }, [user, isAdmin, router]);
+  }, [user, isAdmin, router, redirectParam]);
+
+  const handleDemoLogin = async (role: "admin" | "user" | "partner") => {
+    try {
+      await loginAsDemo(role);
+      addToast(`Entered Demo ${role === "admin" ? "Admin Console" : role === "partner" ? "Partner Portal" : "Buyer Account"}`, "success");
+    } catch (err: unknown) {
+      addToast(err instanceof Error ? err.message : "Demo login unavailable", "error");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,22 +55,23 @@ export default function LoginPage() {
     try {
       await login(email, password);
       addToast(`Welcome back!`, "success");
-    } catch (error: any) {
-      console.error("[Login] Error:", error.message);
+    } catch (error: unknown) {
+      const errMsg = error instanceof Error ? error.message : "An unexpected error occurred.";
+      console.warn("[Login] Auth notice:", errMsg);
       
-      if (error.message === "unverified") {
+      if (errMsg === "unverified") {
         setErrorStatus("unverified");
         setErrorMessage("Please verify your email address before logging in.");
       } else {
         setErrorStatus("error");
         // Friendly error messages
-        const msg = error.message.toLowerCase();
+        const msg = errMsg.toLowerCase();
         if (msg.includes("invalid login credentials")) {
           setErrorMessage("Invalid email or password.");
         } else if (msg.includes("user not found")) {
           setErrorMessage("No account found with this email.");
         } else {
-          setErrorMessage(error.message || "An unexpected error occurred.");
+          setErrorMessage(errMsg);
         }
       }
     } finally {
@@ -67,30 +83,75 @@ export default function LoginPage() {
     try {
       await resendVerification(email);
       addToast("Verification email resent!", "success");
-    } catch (err) {
+    } catch {
       addToast("Failed to resend email", "error");
     }
   };
 
   return (
     <div className="container mx-auto px-4 md:px-6 py-10 md:py-20 flex justify-center items-center flex-1 min-h-[70vh]">
-      <div className="w-full max-w-md bg-white p-6 md:p-8 rounded-xl border border-secondary shadow-sm">
-        <h1 className="text-3xl font-serif font-semibold text-center mb-6">Welcome Back</h1>
-        <p className="text-center text-foreground/60 mb-8 text-sm text-balance">
-          Sign in to access your orders and request custom crochet pieces.
+      <div className="w-full max-w-md bg-white p-6 md:p-8 rounded-2xl border border-secondary shadow-sm">
+        <h1 className="text-3xl font-serif font-semibold text-center mb-2">Welcome Back</h1>
+        <p className="text-center text-muted-foreground mb-6 text-sm text-balance">
+          Sign in to manage orders, commercial receipts, and wholesale procurement requests.
         </p>
+
+        {IS_DEMO_MODE && (
+          <div className="mb-6 p-4 rounded-xl bg-primary border border-navy/25 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-navy">
+                Local Development Demo Access
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-accent text-accent-foreground font-semibold">
+                No Password Needed
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Click below to explore with temporary demo data while Supabase is disconnected (disabled in production).
+            </p>
+            <div className="grid grid-cols-1 gap-2">
+              <button
+                type="button"
+                onClick={() => handleDemoLogin("admin")}
+                className="w-full py-2.5 px-3 bg-navy text-white rounded-lg text-xs font-semibold hover:bg-slate-ink transition-colors flex items-center justify-center gap-2 shadow-xs"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                Enter Demo Admin Console
+              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDemoLogin("user")}
+                  className="py-2 px-3 bg-white border border-secondary rounded-lg text-xs font-semibold text-foreground hover:bg-muted transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
+                  Demo Buyer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDemoLogin("partner")}
+                  className="py-2 px-3 bg-white border border-secondary rounded-lg text-xs font-semibold text-foreground hover:bg-muted transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <Handshake className="w-3.5 h-3.5 text-gold" />
+                  Demo Partner
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* OAuth Section */}
         <div className="mb-6">
           <button
             onClick={async () => {
               try {
-                await loginWithGoogle();
-              } catch (err: any) {
-                addToast(err.message || "Google sign-in failed", "error");
+                const safeRedirect = redirectParam.startsWith("/") ? redirectParam : undefined;
+                await loginWithGoogle(safeRedirect);
+              } catch (err: unknown) {
+                addToast(err instanceof Error ? err.message : "Google sign-in failed", "error");
               }
             }}
-            className="w-full flex items-center justify-center gap-3 bg-white border border-secondary text-foreground py-3 rounded-md font-medium hover:bg-secondary/10 transition-colors shadow-sm active:scale-[0.98]"
+            className="w-full flex items-center justify-center gap-3 bg-white border border-secondary text-foreground py-3 rounded-lg font-medium hover:bg-primary transition-colors shadow-xs active:scale-[0.98]"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24">
               <path
@@ -113,7 +174,7 @@ export default function LoginPage() {
             Continue with Google
           </button>
 
-          <div className="relative flex items-center justify-center my-8">
+          <div className="relative flex items-center justify-center my-6">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-secondary"></div>
             </div>
@@ -129,7 +190,7 @@ export default function LoginPage() {
           }`}>
             <AlertCircle className="w-5 h-5 mt-0.5 shrink-0" />
             <div className="text-sm">
-              <p className="font-semibold">{errorStatus === "unverified" ? "Email Not Verified" : "Login Failed"}</p>
+              <p className="font-semibold">{errorStatus === "unverified" ? "Email Not Verified" : "Login Notice"}</p>
               <p className="opacity-90">{errorMessage}</p>
               {errorStatus === "unverified" && (
                 <button 
@@ -151,7 +212,7 @@ export default function LoginPage() {
               type="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
-              className="w-full border border-secondary rounded-md px-4 py-2 bg-white focus:ring-1 focus:ring-rose focus:border-rose outline-none transition-colors"
+              className="w-full border border-secondary rounded-lg px-4 py-2.5 bg-white focus:ring-1 focus:ring-navy focus:border-navy outline-none transition-colors"
               placeholder="your@email.com"
             />
           </div>
@@ -159,7 +220,7 @@ export default function LoginPage() {
           <div className="relative">
             <div className="flex justify-between items-center mb-1">
               <label className="block text-sm font-medium text-foreground/80">Password</label>
-              <Link href="/auth/forgot-password" title="Reset your password" className="text-xs text-rose hover:underline font-medium">
+              <Link href="/auth/forgot-password" title="Reset your password" className="text-xs text-navy hover:underline font-medium">
                 Forgot password?
               </Link>
             </div>
@@ -169,12 +230,12 @@ export default function LoginPage() {
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                className="w-full border border-secondary rounded-md px-4 py-2 bg-white focus:ring-1 focus:ring-rose focus:border-rose outline-none transition-colors pr-10"
+                className="w-full border border-secondary rounded-lg px-4 py-2.5 bg-white focus:ring-1 focus:ring-navy focus:border-navy outline-none transition-colors pr-10"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-2 text-foreground/40 hover:text-rose transition-colors"
+                className="absolute right-3 top-2.5 text-foreground/40 hover:text-navy transition-colors"
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
@@ -184,7 +245,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full bg-foreground text-white py-3 rounded-md font-medium hover:bg-rose transition-colors flex justify-center items-center mt-6 disabled:opacity-70 shadow-sm active:scale-[0.98]"
+            className="w-full bg-navy text-white py-3 rounded-lg font-medium hover:bg-slate-ink transition-colors flex justify-center items-center mt-6 disabled:opacity-70 shadow-xs active:scale-[0.98]"
           >
             {isSubmitting ? <Loader size="sm" variant="white" /> : "Sign In"}
           </button>
@@ -192,13 +253,21 @@ export default function LoginPage() {
 
         <div className="mt-8 pt-6 border-t border-secondary text-center">
           <p className="text-sm text-foreground/70">
-            Don't have an account?{" "}
-            <Link href="/auth/register" className="text-rose font-medium hover:underline">
+            Don&apos;t have an account?{" "}
+            <Link href="/auth/register" className="text-navy font-medium hover:underline">
               Create one now
             </Link>
           </p>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-[70vh] flex items-center justify-center"><Loader size="lg" /></div>}>
+      <LoginContent />
+    </Suspense>
   );
 }

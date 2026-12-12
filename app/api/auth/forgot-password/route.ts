@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { supabaseAdmin, isSupabaseAdminConfigured } from '@/lib/supabaseAdmin';
 import { sendPasswordResetEmail } from '@/lib/utils/email';
 
 export async function POST(req: NextRequest) {
   try {
+    if (!isSupabaseAdminConfigured) {
+      return NextResponse.json(
+        { error: 'Supabase Admin credentials are not configured.' },
+        { status: 503 }
+      );
+    }
+
     const { email } = await req.json();
 
     if (!email) {
@@ -37,10 +44,10 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Send email via Resend
-    console.log(`[ForgotPassword] Attempting to send reset email to ${email.trim()} using orders@filoraluxe.in`);
+    console.log(`[ForgotPassword] Attempting to send reset email to ${email.trim()}`);
     const emailResponse = await sendPasswordResetEmail(
       email.trim(),
-      profile.name || 'Valued Customer',
+      profile.name || 'Valued Client',
       data.properties.action_link
     );
 

@@ -14,8 +14,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   }
 
   return (
-    <div className="container mx-auto px-4 md:px-6 py-12 md:py-20">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-12 lg:gap-20">
+    <div className="container mx-auto px-3 sm:px-4 md:px-6 py-6 md:py-16">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-10 lg:gap-16">
         <div>
           <ImageGallery images={product.images} />
         </div>

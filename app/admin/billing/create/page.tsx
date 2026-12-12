@@ -97,7 +97,7 @@ export default function CreateInvoicePage() {
             const items = (targetOrder.items || []).map((oi, idx) => ({
               id: `item-${Date.now()}-${idx}`,
               productId: oi.product?.id || "",
-              name: oi.product?.name || "Crochet Item",
+              name: oi.product?.name || "Catalog Item",
               quantity: oi.quantity || 1,
               unitPrice: oi.price_at_time || oi.product?.price || 0,
               discount: 0,
@@ -107,14 +107,17 @@ export default function CreateInvoicePage() {
             const sub = items.reduce((a, b) => a + b.amount, 0);
             const disc = targetOrder.discountAmount || 0;
             const ship = targetOrder.deliveryCharge || 0;
+            const taxVal = 0;
             const tot = Math.max(0, sub - disc + ship);
 
             setInvoice((prev) => ({
               ...prev,
               orderId: targetOrder.id,
-              orderNumber: targetOrder.id.replace("ORD-", "FL-"),
+              orderNumber: targetOrder.id,
               customer: {
-                name: targetOrder.shippingAddress?.name || "",
+                name: targetOrder.companyName
+                  ? `${targetOrder.companyName} (${targetOrder.shippingAddress?.name || ""})`
+                  : targetOrder.shippingAddress?.name || "",
                 email: targetOrder.shippingAddress?.email || "",
                 phone: targetOrder.shippingAddress?.phone || "",
                 address: targetOrder.shippingAddress?.street || "",
@@ -127,6 +130,7 @@ export default function CreateInvoicePage() {
               subtotal: sub,
               discount: disc,
               shipping: ship,
+              tax: taxVal,
               total: tot,
               payment: {
                 method: (targetOrder.paymentMethod as any) || "upi",
@@ -159,20 +163,20 @@ export default function CreateInvoicePage() {
       const saved = await saveInvoice(toSave);
       addToast(
         statusOverride === "draft"
-          ? `Draft invoice ${saved.invoiceNumber} saved!`
-          : `Invoice ${saved.invoiceNumber} finalized & saved successfully!`,
+          ? `Draft bill ${saved.invoiceNumber} saved!`
+          : `Commercial bill ${saved.invoiceNumber} finalized & saved!`,
         "success"
       );
       router.push("/admin/billing");
     } catch (err) {
-      addToast("Failed to save invoice", "error");
+      addToast("Failed to save bill", "error");
     } finally {
       setIsSaving(false);
     }
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-foreground/50">Loading invoice workspace...</div>;
+    return <div className="p-8 text-center text-foreground/50">Loading billing workspace...</div>;
   }
 
   return (
@@ -187,9 +191,9 @@ export default function CreateInvoicePage() {
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div>
-            <h1 className="text-2xl font-serif font-semibold">Create New Invoice</h1>
+            <h1 className="text-2xl font-serif font-semibold">Create Commercial Bill</h1>
             <p className="text-xs text-foreground/60">
-              Generate a handcrafted Filora Luxe invoice with live side-by-side preview.
+              Generate a Radha Madhav Enterprises commercial bill with live preview.
             </p>
           </div>
         </div>

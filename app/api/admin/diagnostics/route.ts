@@ -1,22 +1,21 @@
-import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { supabaseAdmin, isSupabaseAdminConfigured } from "@/lib/supabaseAdmin";
 
 export async function GET(request: Request) {
   try {
-    // 0. Preliminary Check for Environment Variables
-    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return NextResponse.json({ 
-        error: "Configuration Error: SUPABASE_SERVICE_ROLE_KEY is missing from .env.local. Please add it to enable diagnostics." 
-      }, { status: 500 });
-    }
-
-    // 1. Authenticate the requestor as Admin using the Bearer token
+    // 1. Authenticate the requestor as Admin using the Bearer token first
     const authHeader = request.headers.get("Authorization");
     const token = authHeader?.split(" ")[1];
 
     if (!token) {
       return NextResponse.json({ error: "Unauthorized: No token provided" }, { status: 401 });
+    }
+
+    // 2. Verify environment configuration
+    if (!isSupabaseAdminConfigured) {
+      return NextResponse.json({ 
+        error: "Diagnostics API requires configured Supabase credentials." 
+      }, { status: 503 });
     }
 
     const { data: { user: currentUser }, error: authError } = await supabaseAdmin.auth.getUser(token);

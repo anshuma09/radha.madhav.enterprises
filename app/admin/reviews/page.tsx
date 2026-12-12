@@ -126,7 +126,7 @@ export default function AdminReviewsPage() {
                       <span className="text-foreground/70 line-clamp-1">{review.product?.name || "Unknown Product"}</span>
                     </td>
                     <td className="px-6 py-4 max-w-xs">
-                      <p className="line-clamp-2 text-foreground/60 italic">"{review.comment}"</p>
+                      <p className="line-clamp-2 text-foreground/60 italic">&ldquo;{review.comment}&rdquo;</p>
                     </td>
                     <td className="px-6 py-4">
                       {review.adminReply ? (
@@ -191,7 +191,7 @@ export default function AdminReviewsPage() {
                 </div>
               </div>
               <p className="text-foreground/70 italic text-sm leading-relaxed">
-                "{selectedReview.comment}"
+                &ldquo;{selectedReview.comment}&rdquo;
               </p>
             </div>
 
@@ -202,7 +202,7 @@ export default function AdminReviewsPage() {
               <textarea
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
-                placeholder="Ex: Thank you so much for your kind words, Priya! We're thrilled you loved the quality..."
+                placeholder="Ex: Thank you for partnering with Radha Madhav Enterprises. We appreciate your feedback on our product quality and dispatch..."
                 className="w-full bg-white border border-secondary rounded-xl px-4 py-3 text-sm focus:ring-1 focus:ring-rose outline-none transition-all h-32 resize-none"
                 required
               />

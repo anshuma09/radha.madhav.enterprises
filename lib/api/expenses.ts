@@ -12,15 +12,20 @@ export const DEFAULT_EXPENSE_SETTINGS: ExpenseSettings = {
   updatedAt: new Date().toISOString()
 };
 
-const LOCAL_STORAGE_KEY_EXPENSES = "filora_luxe_expenses_v1";
-const LOCAL_STORAGE_KEY_EXPENSE_SETTINGS = "filora_luxe_expense_settings_v1";
+import { IS_DEMO_MODE } from "@/lib/demo";
+import { getDemoExpenses } from "@/lib/data/demoData";
+
+const LOCAL_STORAGE_KEY_EXPENSES = "rme_expenses_v1";
+const LOCAL_STORAGE_KEY_EXPENSE_SETTINGS = "rme_expense_settings_v1";
 
 // Helper for local storage access
 function getLocalExpenses(): Expense[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY_EXPENSES);
-    return raw ? JSON.parse(raw) : [];
+    if (raw) return JSON.parse(raw);
+    if (IS_DEMO_MODE) return getDemoExpenses();
+    return [];
   } catch (err) {
     console.error("Failed to parse local expenses:", err);
     return [];

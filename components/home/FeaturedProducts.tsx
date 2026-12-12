@@ -16,8 +16,8 @@ export function FeaturedProducts() {
     const loadProducts = async () => {
       try {
         const allProducts = await fetchProducts();
-        // Just take featured ones
-        setProducts(allProducts.filter(p => p.featured).slice(0, 4));
+        const featured = allProducts.filter((p) => p.featured);
+        setProducts((featured.length > 0 ? featured : allProducts).slice(0, 4));
       } catch (error) {
         console.error("Failed to fetch featured products", error);
       } finally {
@@ -31,29 +31,36 @@ export function FeaturedProducts() {
   if (!loading && products.length === 0) return null;
 
   return (
-    <section className="py-24 bg-background">
-      <div className="container mx-auto px-4 md:px-6">
-        <div className="flex flex-col md:flex-row justify-between items-end mb-12 border-b border-secondary/50 pb-6">
+    <section className="py-10 sm:py-14 md:py-20 bg-white">
+      <div className="container mx-auto px-3 sm:px-4 md:px-6">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-6 md:mb-10 border-b border-secondary pb-4 md:pb-6 gap-3">
           <div className="max-w-xl">
-            <h2 className="text-3xl md:text-4xl font-serif font-semibold text-foreground mb-4">
-              Featured Collection
+            <span className="inline-flex items-center gap-2 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-navy">
+              <span className="w-1.5 h-1.5 rounded-full bg-gold" />
+              Wholesale &amp; Retail Catalog
+            </span>
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-serif font-bold text-foreground mt-1 mb-1.5">
+              Featured Enterprise Products
             </h2>
-            <p className="text-foreground/70">
-              Hand-picked selections of our most loved and intricately designed pieces, crafted for longevity and style.
+            <p className="text-muted-foreground text-xs sm:text-sm md:text-base">
+              High-demand inventory available for single-unit retail orders and MOQ-tiered wholesale procurement.
             </p>
           </div>
-          <Link href="/shop" className="group flex items-center gap-2 text-rose font-medium hover:text-foreground transition-colors mt-6 md:mt-0">
-            View All Shop
-            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+          <Link
+            href="/shop"
+            className="group flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-navy hover:text-slate-ink transition-colors whitespace-nowrap"
+          >
+            View Full Catalog
+            <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform group-hover:translate-x-1" />
           </Link>
         </div>
 
         {loading ? (
-          <div className="py-20 flex justify-center">
+          <div className="py-12 flex justify-center">
             <Loader size="lg" />
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-8 md:gap-x-8 md:gap-y-12">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 md:gap-8">
             {products.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

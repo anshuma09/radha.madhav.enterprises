@@ -12,19 +12,23 @@ export function ReviewsSection({ productId }: { productId: string }) {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
 
-  const loadReviews = async () => {
-    try {
-      const data = await fetchProductReviews(productId);
-      setReviews(data);
-    } catch (err) {
-      console.error("Failed to load reviews", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    let isMounted = true;
+    const loadReviews = async () => {
+      try {
+        const data = await fetchProductReviews(productId);
+        if (isMounted) setReviews(data);
+      } catch (err) {
+        console.error("Failed to load reviews", err);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
     loadReviews();
+    return () => {
+      isMounted = false;
+    };
   }, [productId]);
 
   const averageRating = reviews.length > 0
@@ -64,9 +68,14 @@ export function ReviewsSection({ productId }: { productId: string }) {
             <div className="mb-8 animate-in fade-in slide-in-from-top-4 duration-300">
               <ReviewForm 
                 productId={productId} 
-                onSuccess={() => {
+                onSuccess={async () => {
                   setShowForm(false);
-                  loadReviews();
+                  try {
+                    const data = await fetchProductReviews(productId);
+                    setReviews(data);
+                  } catch (err) {
+                    console.error("Failed to reload reviews", err);
+                  }
                 }} 
               />
             </div>
@@ -109,7 +118,7 @@ export function ReviewsSection({ productId }: { productId: string }) {
                       <span className="text-xs font-serif font-bold uppercase tracking-wider text-rose">Admin Reply</span>
                     </div>
                     <p className="text-sm text-foreground/80 italic">
-                      "{review.adminReply}"
+                      &ldquo;{review.adminReply}&rdquo;
                     </p>
                   </div>
                 )}

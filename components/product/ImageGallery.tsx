@@ -17,7 +17,7 @@ export function ImageGallery({ images }: ImageGalleryProps) {
   return (
     <div className="flex flex-col md:flex-row-reverse gap-4">
       {/* Main Image */}
-      <div className="flex-1 relative aspect-[4/5] md:aspect-auto md:h-[600px] rounded-xl overflow-hidden bg-secondary">
+      <div className="flex-1 relative aspect-[4/3] sm:aspect-[4/5] md:aspect-auto md:h-[560px] rounded-xl overflow-hidden bg-secondary">
         <img 
           src={images[activeIndex]} 
           alt={`Product image ${activeIndex + 1}`} 

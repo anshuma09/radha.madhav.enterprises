@@ -24,14 +24,14 @@ export function ProductGrid({ products, isLoading }: ProductGridProps) {
       <div className="flex flex-col items-center justify-center py-24 text-center">
         <h3 className="text-2xl font-serif text-foreground mb-3">No products found</h3>
         <p className="text-foreground/60 max-w-md text-balance">
-          We couldn't find anything matching your current filters. Try adjusting them or searching for something else.
+          We couldn&apos;t find anything matching your current filters. Try adjusting them or searching for something else.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-8 md:gap-x-8 md:gap-y-12">
+    <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 md:gap-8">
       {products.map((product) => (
         <ProductCard key={product.id} product={product} />
       ))}

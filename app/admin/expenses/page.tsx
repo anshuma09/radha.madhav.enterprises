@@ -60,7 +60,7 @@ export default function AdminExpensesPage() {
 
   const handleClearMockData = () => {
     if (confirm("Reset local cache to start completely clean? All sample items will be removed.")) {
-      localStorage.removeItem("filora_luxe_expenses_v1");
+      localStorage.removeItem("rme_expenses_v1");
       setExpenses([]);
       addToast("Local mock cache cleared.", "success");
     }
@@ -206,7 +206,7 @@ export default function AdminExpensesPage() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `filora_luxe_expenses_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `rme_expenses_${new Date().toISOString().split("T")[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -706,12 +706,12 @@ export default function AdminExpensesPage() {
                   <li>
                     Open your{" "}
                     <a
-                      href="https://supabase.com/dashboard/project/mpewokuvkijukarwcgci/sql/new"
+                      href="https://supabase.com/dashboard"
                       target="_blank"
                       rel="noreferrer"
-                      className="text-rose font-semibold underline inline-flex items-center gap-1"
+                      className="text-gold font-semibold underline inline-flex items-center gap-1"
                     >
-                      Supabase SQL Editor (mpewokuvkijukarwcgci) ↗
+                      Supabase SQL Editor ↗
                     </a>
                   </li>
                   <li>Copy and paste the SQL script below, then click <strong>"Run"</strong>.</li>

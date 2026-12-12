@@ -4,36 +4,55 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
+import { useSettings } from "@/context/SettingsContext";
 import { formatPrice } from "@/lib/utils";
+import { getEffectiveUnitPrice } from "@/lib/pricing";
 import { Loader } from "@/components/ui/Loader";
+import { QrCodeDisplay } from "@/components/ui/QrCodeDisplay";
+import type { Coupon } from "@/types";
 import { validateCoupon } from "@/lib/api/coupons";
 import { placeOrder } from "@/lib/api/orders";
+import { IS_DEMO_MODE } from "@/lib/demo";
 import { useAuth } from "@/context/AuthContext";
-import { Tag, LogIn, Gift, User, CreditCard, Smartphone, Info, Mail, Phone, MapPin, Package } from "lucide-react";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/config";
+import { calculateShippingCost } from "@/lib/delivery";
+import {
+  Tag,
+  User,
+  Info,
+  Mail,
+  Phone,
+  MapPin,
+  Package,
+  Building2,
+  ShieldCheck,
+  QrCode,
+  Copy,
+  Check,
+  AlertTriangle,
+  Upload,
+} from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { isCODAvailable } from "@/lib/delivery";
-
-// Constants for delivery logic
-const TRICITY_CITIES = ["CHANDIGARH", "MOHALI", "PANCHKULA", "ZIRAKPUR", "KHARAR","RUPNAGAR"];
-const UPI_ID = "anshumasingh394@oksbi";
-const GIFT_WRAP_FEE = 50;
-const SUPPORT_EMAIL = "filoraluxe@yahoo.com";
 
 export default function CheckoutPage() {
-  const { items, total, clearCart } = useCart();
+  const { items, total, itemCount, clearCart } = useCart();
   const { addToast } = useToast();
   const router = useRouter();
   const { user } = useAuth();
-  
+  const { settings } = useSettings();
+
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [couponCode, setCouponCode] = useState("");
-  const [activeCoupon, setActiveCoupon] = useState<any>(null);
+  const [activeCoupon, setActiveCoupon] = useState<Coupon | null>(null);
   const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
   const [couponError, setCouponError] = useState("");
   const [showAuthModal, setShowAuthModal] = useState(false);
-  
+  const [copiedField, setCopiedField] = useState<"upiId" | "upiNumber" | null>(null);
+  const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
+
   const [formData, setFormData] = useState({
+    orderType: "retail" as "retail" | "wholesale",
+    companyName: "",
     firstName: "",
     lastName: "",
     email: "",
@@ -43,27 +62,23 @@ export default function CheckoutPage() {
     state: "",
     zipCode: "",
     country: "IN",
-    isGift: false,
-    giftMessage: "",
-    recipientName: "",
-    isForSomeoneElse: false,
-    recipientPhone: "",
-    paymentMethod: "razorpay" as "razorpay" | "cod",
+    isCorporatePackaging: false,
+    dispatchNotes: "",
+    utrNumber: "",
   });
 
   React.useEffect(() => {
-    // If guest tries to checkout, show the modal
     if (!user) {
       setShowAuthModal(true);
     } else {
-      // Auto-populate form data from user profile if not already filled
       const names = user.name ? user.name.split(" ") : ["", ""];
-      setFormData(prev => ({
+      setFormData((prev) => ({
         ...prev,
         firstName: prev.firstName || names[0] || "",
         lastName: prev.lastName || names.slice(1).join(" ") || "",
         email: prev.email || user.email || "",
-        phone: prev.phone || user.phone || ""
+        phone: prev.phone || user.phone || "",
+        companyName: prev.companyName || user.companyName || "",
       }));
     }
   }, [user]);
@@ -72,44 +87,57 @@ export default function CheckoutPage() {
     router.push(`/auth/login?redirect=/checkout`);
   };
 
-  // 1. Calculate Delivery
-  const isTricity = isCODAvailable(formData.city);
-  let deliveryCharge = 0;
-  if (isTricity) {
-    deliveryCharge = total > 499 ? 0 : 50;
-  } else {
-    deliveryCharge = total > 799 ? 0 : 80;
-  }
+  // Tiered shipping (higher of amount slab or piece slab, uncapped) + zero GST
+  const deliveryCharge = calculateShippingCost(
+    total,
+    itemCount,
+    Boolean(activeCoupon?.isFreeShipping)
+  );
 
-  // Override if Free Shipping Coupon is applied
-  if (activeCoupon?.isFreeShipping) {
-    deliveryCharge = 0;
-  }
+  const discount = activeCoupon
+    ? total * (activeCoupon.discountPercentage / 100)
+    : 0;
+  const discountedSubtotal = Math.max(0, total - discount);
 
-  // 2. Calculate Discount
-  const discount = activeCoupon ? (total * (activeCoupon.discountPercentage / 100)) : 0;
-  const discountedSubtotal = total - discount;
+  const packagingCharge =
+    formData.isCorporatePackaging && settings.operations.enableCorporatePackaging
+      ? settings.operations.corporatePackagingFee || 0
+      : 0;
 
-  // 3. Calculate GST (5%) on discounted subtotal
-  const gstAmount = discountedSubtotal * 0.05;
+  const grandTotal = discountedSubtotal + deliveryCharge + packagingCharge;
 
-  // 4. Gift Wrap Charge
-  const giftWrapCharge = formData.isGift ? GIFT_WRAP_FEE : 0;
+  // Dynamic exact-amount UPI QR using Aunty's details
+  const upiId = settings.payments.bankDetails.upiId || DEFAULT_STORE_SETTINGS.payments.bankDetails.upiId;
+  const upiNumber =
+    settings.payments.bankDetails.upiNumber || DEFAULT_STORE_SETTINGS.payments.bankDetails.upiNumber || "9896832066";
+  const payeeName =
+    settings.payments.bankDetails.accountName || DEFAULT_STORE_SETTINGS.payments.bankDetails.accountName;
+  const dynamicUpiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
+    payeeName
+  )}&am=${grandTotal.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Radha Madhav Order Payment")}`;
 
-  const grandTotal = discountedSubtotal + deliveryCharge + gstAmount + giftWrapCharge;
+  const copyText = async (value: string, field: "upiId" | "upiNumber") => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField(null), 2000);
+      addToast("Copied to clipboard!", "success");
+    } catch {
+      addToast("Unable to copy automatically. Please copy manually.", "info");
+    }
+  };
 
-  // 3. Pincode Autofill Logic
   const fetchPostalData = async (pincode: string) => {
     if (pincode.length !== 6) return;
     try {
       const res = await fetch(`https://api.postalpincode.in/pincode/${pincode}`);
       const data = await res.json();
-      if (data[0].Status === "Success") {
+      if (data[0]?.Status === "Success") {
         const postOffice = data[0].PostOffice[0];
-        setFormData(prev => ({
+        setFormData((prev) => ({
           ...prev,
           city: postOffice.District,
-          state: postOffice.State
+          state: postOffice.State,
         }));
       }
     } catch (err) {
@@ -121,19 +149,19 @@ export default function CheckoutPage() {
     if (!couponCode) return;
     setIsValidatingCoupon(true);
     setCouponError("");
-    
+
     try {
       const res = await validateCoupon(couponCode);
       if (res.isValid && res.coupon) {
         setActiveCoupon(res.coupon);
         setCouponCode("");
-        addToast(`Coupon applied! ${res.coupon.discountPercentage}% off.`, "success");
+        addToast(`Promo code applied! ${res.coupon.discountPercentage}% off.`, "success");
       } else {
-        setCouponError(res.message || "Invalid coupon");
+        setCouponError(res.message || "Invalid promo code");
         setActiveCoupon(null);
       }
     } catch {
-      setCouponError("Failed to validate coupon");
+      setCouponError("Failed to validate promo code");
     } finally {
       setIsValidatingCoupon(false);
     }
@@ -144,129 +172,51 @@ export default function CheckoutPage() {
     setCouponError("");
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const handleInputChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+  ) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  // Switch payment method if COD becomes unavailable
-  React.useEffect(() => {
-    if (formData.paymentMethod === "cod" && !isCODAvailable(formData.city)) {
-      setFormData(prev => ({ ...prev, paymentMethod: "razorpay" }));
-    }
-  }, [formData.city, formData.paymentMethod]);
-
-  const handleRazorpayPayment = async () => {
-    if (!user) return;
-
-    try {
-      // 1. Create Razorpay Order on server
-      const orderRes = await fetch("/api/razorpay/order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: grandTotal }),
-      });
-      const orderData = await orderRes.json();
-
-      if (orderData.error) throw new Error(orderData.error);
-
-      // 2. Setup Razorpay Options
-      const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
-        amount: orderData.amount,
-        currency: orderData.currency,
-        name: "Filora Luxe",
-        description: "Premium Crochet Payment",
-        order_id: orderData.id,
-        prefill: {
-          name: `${formData.firstName} ${formData.lastName}`,
-          email: formData.email,
-          contact: formData.phone,
-        },
-        theme: { color: "#E11D48" }, // Rose color
-        handler: async function (response: any) {
-          try {
-            setIsVerifyingPayment(true);
-            
-            // 3. Verify Payment on server (This creates the order in DB and sends email)
-            if (!user?.id) {
-              console.error("[RazorpayVerify] CRITICAL: User context lost during payment callback!");
-              addToast("Your session has expired. Please log in again to save your order.", "error");
-              return;
-            }
-
-            const verifyRes = await fetch("/api/razorpay/verify", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-                orderDetails: {
-                  userId: user.id,
-                  items,
-                  shippingDetails: {
-                    name: `${formData.firstName} ${formData.lastName}`.trim(),
-                    email: formData.email,
-                    phone: formData.phone,
-                    street: formData.address,
-                    city: formData.city,
-                    state: formData.state,
-                    zipCode: formData.zipCode,
-                    country: formData.country,
-                  },
-                  total,
-                  options: {
-                    deliveryCharge,
-                    gstAmount,
-                    gift_wrap_charge: giftWrapCharge,
-                    isGift: formData.isGift,
-                    giftMessage: formData.giftMessage,
-                    recipientName: formData.recipientName,
-                    isForSomeoneElse: formData.isForSomeoneElse,
-                    recipientPhone: formData.recipientPhone,
-                    couponDetails: activeCoupon ? {
-                      code: activeCoupon.code,
-                      discountAmount: discount,
-                      finalAmount: grandTotal,
-                      ownerName: activeCoupon.ownerName
-                    } : undefined
-                  }
-                }
-              }),
-            });
-
-            const verifyData = await verifyRes.json();
-            if (verifyData.success) {
-              clearCart();
-              addToast("Payment successful! Order confirmed.", "success");
-              router.push("/checkout/success");
-            } else {
-              throw new Error(verifyData.error || "Verification failed");
-            }
-          } catch (err: any) {
-            console.error("Verification error:", err);
-            addToast(err.message || "Payment verification failed. Please contact support.", "error");
-          } finally {
-            setIsVerifyingPayment(false);
+  const buildOrderPayload = (uploadedScreenshotUrl?: string) => ({
+    userId: user?.id,
+    items,
+    paymentMethod: "upi" as const,
+    shippingDetails: {
+      name: `${formData.firstName} ${formData.lastName}`.trim(),
+      companyName:
+        formData.orderType === "wholesale" ? formData.companyName.trim() : undefined,
+      email: formData.email,
+      phone: formData.phone,
+      street: formData.address,
+      city: formData.city,
+      state: formData.state,
+      zipCode: formData.zipCode,
+      country: formData.country,
+    },
+    total,
+    options: {
+      orderPrefix: settings.operations.orderPrefix,
+      orderType: formData.orderType,
+      deliveryCharge,
+      gstAmount: 0,
+      isFreeShipping: Boolean(activeCoupon?.isFreeShipping),
+      gift_wrap_charge: packagingCharge,
+      isGift: formData.isCorporatePackaging,
+      giftMessage: formData.dispatchNotes || undefined,
+      utrNumber: formData.utrNumber.trim(),
+      upiScreenshotUrl: uploadedScreenshotUrl || undefined,
+      couponDetails: activeCoupon
+        ? {
+            code: activeCoupon.code,
+            discountAmount: discount,
+            finalAmount: grandTotal,
+            ownerName: activeCoupon.ownerName,
           }
-        },
-        modal: {
-          ondismiss: function() {
-            setIsProcessing(false);
-            addToast("Payment cancelled", "error");
-          }
-        }
-      };
-
-      const rzp = new (window as any).Razorpay(options);
-      rzp.open();
-    } catch (error: any) {
-      console.error("Razorpay error:", error);
-      addToast(error.message || "Failed to initiate payment", "error");
-      setIsProcessing(false);
-    }
-  };
+        : undefined,
+    },
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -280,69 +230,61 @@ export default function CheckoutPage() {
       return;
     }
 
-    console.log(`[CheckoutSubmit] User: ${user?.id}, Items: ${items.length}, Method: ${formData.paymentMethod}`);
+    if (!formData.utrNumber.trim()) {
+      addToast("Please enter the UPI Transaction ID / UTR number after paying.", "error");
+      return;
+    }
+
     setIsProcessing(true);
 
-    if (formData.paymentMethod === "razorpay") {
-      await handleRazorpayPayment();
-    } else if (formData.paymentMethod === "cod") {
-      // Reusing logic for COD if needed
+    let uploadedScreenshotUrl = "";
+    if (screenshotFile && !IS_DEMO_MODE) {
       try {
-        const shippingDetails = {
-          name: `${formData.firstName} ${formData.lastName}`.trim(),
-          email: formData.email,
-          phone: formData.phone,
-          street: formData.address,
-          city: formData.city,
-          state: formData.state,
-          zipCode: formData.zipCode,
-          country: formData.country,
-        };
+        const { uploadFile } = await import("@/lib/api/storage");
+        uploadedScreenshotUrl = await uploadFile(screenshotFile, "upi-screenshots");
+      } catch {
+        addToast("Screenshot upload skipped; UTR reference will still be submitted.", "info");
+      }
+    }
 
-        const response = await fetch("/api/orders/cod", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            userId: user.id,
-            items,
-            shippingDetails,
-            total,
-            options: {
-              deliveryCharge,
-              gstAmount,
-              gift_wrap_charge: giftWrapCharge,
-              isGift: formData.isGift,
-              giftMessage: formData.giftMessage,
-              recipientName: formData.recipientName,
-              isForSomeoneElse: formData.isForSomeoneElse,
-              recipientPhone: formData.recipientPhone,
-              couponDetails: activeCoupon ? {
-                code: activeCoupon.code,
-                discountAmount: discount,
-                finalAmount: grandTotal,
-                ownerName: activeCoupon.ownerName
-              } : undefined
-            }
-          })
+    if (IS_DEMO_MODE) {
+      try {
+        const payload = buildOrderPayload(uploadedScreenshotUrl);
+        await placeOrder(user.id, payload.items, payload.shippingDetails, payload.total, {
+          ...payload.options,
+          paymentMethod: "upi",
         });
-
-        const data = await response.json();
-
-        if (data.success) {
-          clearCart();
-          addToast("Order placed successfully (COD)!", "success");
-          router.push("/checkout/success");
-        } else {
-          throw new Error(data.error || "Checkout failed");
-        }
-      } catch (error: any) {
-        addToast(error.message || "Checkout failed", "error");
+        clearCart();
+        addToast("Demo UPI order submitted! View it in Orders & Admin Console.", "success");
+        router.push("/checkout/success");
+      } catch (err: unknown) {
+        addToast(err instanceof Error ? err.message : "Demo checkout failed", "error");
         setIsProcessing(false);
       }
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/orders/bank-transfer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildOrderPayload(uploadedScreenshotUrl)),
+      });
+
+      const data = await response.json();
+      if (data.success) {
+        clearCart();
+        addToast("Order submitted! Pending UPI transaction verification.", "success");
+        router.push("/checkout/success");
+      } else {
+        throw new Error(data.error || "Checkout failed");
+      }
+    } catch (error: unknown) {
+      addToast(error instanceof Error ? error.message : "Checkout failed", "error");
+      setIsProcessing(false);
     }
   };
 
-  // Redirect if cart is empty
   React.useEffect(() => {
     if (items.length === 0 && !isProcessing) {
       router.push("/cart");
@@ -350,69 +292,88 @@ export default function CheckoutPage() {
   }, [items.length, isProcessing, router]);
 
   const renderOrderSummary = (isMobile = false) => (
-    <div className={`bg-white border text-foreground/90 border-foreground/20 rounded-xl p-6 shadow-sm ${!isMobile ? 'sticky top-24' : ''}`}>
-      <h2 className="text-xl font-serif font-semibold mb-6 flex items-center gap-2">
-        <Package className="w-5 h-5 text-rose" />
-        {isMobile ? "Review Your Order" : "In your bag"}
+    <div
+      className={`bg-white border border-secondary rounded-xl p-4 sm:p-6 shadow-sm ${
+        !isMobile ? "sticky top-24" : ""
+      }`}
+    >
+      <h2 className="text-lg sm:text-xl font-serif font-bold mb-4 sm:mb-6 flex items-center gap-2">
+        <Package className="w-4 h-4 sm:w-5 sm:h-5 text-gold" />
+        {isMobile ? "Review Your Order" : "Order Summary"}
       </h2>
-      
-      <div className="space-y-4 mb-6 max-h-96 overflow-y-auto pr-2">
-        {items.map((item) => (
-          <div key={item.id} className="flex gap-4">
-            <div className="w-16 h-20 bg-secondary rounded-md flex-shrink-0 overflow-hidden shadow-sm">
-              <img src={item.product.images[0]} alt="" className="w-full h-full object-cover" />
+
+      <div className="space-y-3 sm:space-y-4 mb-4 sm:mb-6 max-h-56 sm:max-h-80 overflow-y-auto pr-1 sm:pr-2">
+        {items.map((item) => {
+          const unitPrice = getEffectiveUnitPrice(item.product, item.quantity);
+          return (
+            <div key={item.id} className="flex gap-3 sm:gap-4">
+              <div className="w-12 h-12 sm:w-16 sm:h-16 bg-muted rounded-md flex-shrink-0 overflow-hidden border border-secondary">
+                {item.product.images?.[0] && (
+                  <img
+                    src={item.product.images[0]}
+                    alt={item.product.name}
+                    className="w-full h-full object-cover"
+                  />
+                )}
+              </div>
+              <div className="flex flex-col justify-center flex-1 min-w-0">
+                <p className="text-xs sm:text-sm font-medium line-clamp-1">{item.product.name}</p>
+                <p className="text-[11px] sm:text-xs text-muted-foreground">
+                  Qty: {item.quantity} × {formatPrice(unitPrice)}
+                </p>
+                <p className="text-xs sm:text-sm font-semibold">
+                  {formatPrice(unitPrice * item.quantity)}
+                </p>
+              </div>
             </div>
-            <div className="flex flex-col justify-center flex-1">
-              <p className="text-sm font-medium line-clamp-1">{item.product.name}</p>
-              <p className="text-xs text-foreground/60 mb-1">Qty: {item.quantity}</p>
-              <p className="text-sm font-semibold">{formatPrice(item.product.price * item.quantity)}</p>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      {/* Coupon Section */}
-      <div className="mb-6 pt-6 border-t border-secondary">
+      {/* Partner / Promo Code */}
+      <div className="mb-4 sm:mb-6 pt-4 sm:pt-5 border-t border-secondary">
         {!activeCoupon ? (
           <div className="space-y-2">
-            <p className="text-xs font-medium text-foreground/60 uppercase tracking-wider mb-2">Have a discount code?</p>
+            <p className="text-[11px] sm:text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 sm:mb-2">
+              Partner / Promo Code
+            </p>
             <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Tag className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/40" />
-                <input 
-                  type="text" 
-                  placeholder="CODE" 
+              <div className="relative flex-1 min-w-0">
+                <Tag className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="ENTER CODE"
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                  className="w-full pl-9 pr-4 py-2 border border-secondary rounded-md text-sm focus:outline-none focus:border-rose focus:ring-1 focus:ring-rose uppercase placeholder:text-foreground/20"
+                  className="w-full pl-9 pr-3 py-2 border border-secondary rounded-md text-xs sm:text-sm focus:outline-none focus:border-gold uppercase"
                 />
               </div>
-              <button 
-                type="button" 
+              <button
+                type="button"
                 onClick={handleApplyCoupon}
                 disabled={isValidatingCoupon || !couponCode}
-                className="bg-foreground text-white px-5 rounded-md text-sm font-medium hover:bg-rose transition-colors disabled:opacity-50"
+                className="bg-navy text-white px-3.5 sm:px-4 rounded-md text-xs sm:text-sm font-semibold hover:bg-gold transition-colors disabled:opacity-50 shrink-0"
               >
                 {isValidatingCoupon ? <Loader size="sm" /> : "Apply"}
               </button>
             </div>
-            {couponError && <p className="text-xs text-rose">{couponError}</p>}
+            {couponError && <p className="text-xs text-red-600">{couponError}</p>}
           </div>
         ) : (
-          <div className="bg-rose/5 border border-rose/20 rounded-lg p-3 flex justify-between items-center">
-            <div className="flex items-center gap-2">
-              <div className="bg-rose/10 p-1.5 rounded-full">
-                <Tag className="w-3.5 h-3.5 text-rose" />
-              </div>
-              <div className="flex flex-col">
-                <span className="text-sm font-bold text-rose">{activeCoupon.code}</span>
-                <span className="text-[10px] text-foreground/60">{activeCoupon.discountPercentage}% off applied</span>
+          <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 flex justify-between items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Tag className="w-4 h-4 text-emerald-700 shrink-0" />
+              <div className="flex flex-col min-w-0">
+                <span className="text-xs sm:text-sm font-bold text-emerald-800 truncate">{activeCoupon.code}</span>
+                <span className="text-[11px] text-emerald-700">
+                  {activeCoupon.discountPercentage}% discount applied
+                </span>
               </div>
             </div>
-            <button 
-              type="button" 
+            <button
+              type="button"
               onClick={handleRemoveCoupon}
-              className="text-xs font-semibold text-rose hover:underline px-2"
+              className="text-xs font-semibold text-red-600 hover:underline px-2 shrink-0"
             >
               Remove
             </button>
@@ -420,401 +381,501 @@ export default function CheckoutPage() {
         )}
       </div>
 
-      <div className="border-t border-secondary pt-4 space-y-3">
-        <div className="flex justify-between text-sm">
-          <span className="text-foreground/70">Subtotal</span>
-          <span>{formatPrice(total)}</span>
+      <div className="border-t border-secondary pt-3.5 sm:pt-4 space-y-2 sm:space-y-2.5 text-xs sm:text-sm">
+        <div className="flex justify-between gap-2">
+          <span className="text-muted-foreground">Subtotal ({itemCount} {itemCount === 1 ? "pc" : "pcs"})</span>
+          <span className="font-medium tabular-nums">{formatPrice(total)}</span>
         </div>
-        <div className="flex justify-between text-sm">
-          <span className="text-foreground/70">Shipping</span>
-          <span className="font-medium text-sage">{deliveryCharge === 0 ? "FREE" : formatPrice(deliveryCharge)}</span>
+        <div className="flex justify-between gap-2">
+          <span className="text-muted-foreground">Shipping (Slab-based)</span>
+          <span className="font-semibold text-emerald-700 tabular-nums">
+            {deliveryCharge === 0 ? "FREE" : formatPrice(deliveryCharge)}
+          </span>
         </div>
         {activeCoupon && (
-          <div className="flex justify-between text-sm text-sage font-semibold">
+          <div className="flex justify-between gap-2 text-emerald-700 font-semibold">
             <span>Discount ({activeCoupon.code})</span>
-            <span>-{formatPrice(discount)}</span>
+            <span className="tabular-nums">-{formatPrice(discount)}</span>
           </div>
         )}
-        <div className="flex justify-between text-sm">
-          <div className="flex items-center gap-1.5">
-            <span className="text-foreground/70">GST (5%)</span>
-            <span title="Goods and Services Tax as per Indian regulation" className="cursor-help flex items-center">
-              <Info className="w-3 h-3 text-foreground/30" />
-            </span>
-          </div>
-          <span>{formatPrice(gstAmount)}</span>
-        </div>
-        {formData.isGift && (
-          <div className="flex justify-between text-sm">
-            <span className="text-foreground/70">Gift Wrap</span>
-            <span>{formatPrice(GIFT_WRAP_FEE)}</span>
+        {packagingCharge > 0 && (
+          <div className="flex justify-between gap-2">
+            <span className="text-muted-foreground">Corporate Packaging</span>
+            <span className="tabular-nums">{formatPrice(packagingCharge)}</span>
           </div>
         )}
-        <div className="flex justify-between text-lg font-serif font-bold pt-4 border-t-2 border-primary/10">
-          <span>Final Amount</span>
-          <span className="text-rose">{formatPrice(grandTotal)}</span>
+        <div className="flex justify-between items-baseline text-base sm:text-lg font-serif font-bold pt-3 sm:pt-4 border-t border-secondary">
+          <span>Total Payable</span>
+          <span className="text-navy tabular-nums">{formatPrice(grandTotal)}</span>
         </div>
       </div>
     </div>
   );
 
   return (
-    <div className="container mx-auto px-4 md:px-6 py-12">
-      <h1 className="text-3xl md:text-4xl font-serif font-bold text-foreground border-b border-secondary pb-6 mb-10">
-        Checkout
-      </h1>
+    <div className="container mx-auto px-3 sm:px-4 md:px-6 py-6 sm:py-10 md:py-12">
+      <div className="border-b border-secondary pb-4 sm:pb-6 mb-6 sm:mb-10">
+        <span className="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-gold">
+          {settings.business.companyName}
+        </span>
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-bold text-foreground mt-1">
+          Wholesale &amp; Retail Checkout
+        </h1>
+      </div>
 
-      <div className="flex flex-col lg:flex-row gap-12">
-        {/* Main Section */}
+      <div className="flex flex-col lg:flex-row gap-6 lg:gap-12">
         <div className="w-full lg:w-2/3">
-          <form onSubmit={handleSubmit} className="flex flex-col">
-            
-            {/* Step 1: Order Review (Mobile Only - Top) */}
-            <div className="lg:hidden mb-10">
-              {renderOrderSummary(true)}
+          <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-8">
+            <div className="lg:hidden mb-5">{renderOrderSummary(true)}</div>
+
+            {/* Order Type Selector: Retail vs Wholesale B2B */}
+            <div className="bg-primary p-4 sm:p-6 rounded-xl border border-secondary space-y-3.5 sm:space-y-4">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                <Building2 className="w-4 h-4 text-gold" />
+                Order Account Type
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setFormData((p) => ({ ...p, orderType: "retail" }))}
+                  className={`p-3 sm:p-4 rounded-lg border text-left transition-all ${
+                    formData.orderType === "retail"
+                      ? "border-navy bg-white ring-1 ring-navy shadow-sm"
+                      : "border-secondary bg-white/60 hover:bg-white"
+                  }`}
+                >
+                  <p className="font-semibold text-xs sm:text-sm text-foreground">Retail / Individual</p>
+                  <p className="text-[10.5px] sm:text-xs text-muted-foreground mt-0.5 line-clamp-2">
+                    Personal order &amp; doorstep delivery
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormData((p) => ({ ...p, orderType: "wholesale" }))}
+                  className={`p-3 sm:p-4 rounded-lg border text-left transition-all ${
+                    formData.orderType === "wholesale"
+                      ? "border-navy bg-white ring-1 ring-navy shadow-sm"
+                      : "border-secondary bg-white/60 hover:bg-white"
+                  }`}
+                >
+                  <p className="font-semibold text-xs sm:text-sm text-foreground">Wholesale / Shop</p>
+                  <p className="text-[10.5px] sm:text-xs text-muted-foreground mt-0.5 line-clamp-2">
+                    Include Shop / Business Name on Order
+                  </p>
+                </button>
+              </div>
+
+              {formData.orderType === "wholesale" && (
+                <div className="pt-2">
+                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                    Shop / Business Name *
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    name="companyName"
+                    value={formData.companyName}
+                    onChange={handleInputChange}
+                    placeholder="e.g. Shree Radhe Gift & Variety Store"
+                    className="w-full border border-secondary rounded-lg px-3.5 py-2.5 bg-white text-sm outline-none focus:border-gold"
+                  />
+                </div>
+              )}
             </div>
 
-            <div className="space-y-10">
-              {/* Step 2: Delivery Details */}
-              <div className="space-y-6">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-8 h-8 rounded-full bg-rose text-white flex items-center justify-center font-serif font-bold text-sm">1</div>
-                  <h2 className="text-2xl font-serif font-semibold">Delivery Details</h2>
-                </div>
+            {/* Step 1: Contact & Dispatch Address */}
+            <div className="bg-primary p-4 sm:p-6 rounded-xl border border-secondary space-y-5 sm:space-y-6">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                <User className="w-4 h-4 text-gold" />
+                Contact &amp; Delivery Information
+              </div>
 
-                {/* Personal Info Group */}
-                <div className="bg-primary/5 p-6 rounded-2xl border border-foreground/10 space-y-6">
-                  <div className="flex items-center gap-2 text-foreground/60 mb-2">
-                    <User className="w-4 h-4" />
-                    <span className="text-xs font-bold uppercase tracking-widest">Personal Information</span>
-                  </div>
-                  
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <div className="relative">
-                      <label className="block text-[10px] font-bold text-foreground/50 uppercase tracking-widest mb-1.5 ml-1">First Name</label>
-                      <div className="relative">
-                        <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
-                        <input
-                          required
-                          type="text"
-                          name="firstName"
-                          value={formData.firstName}
-                          onChange={handleInputChange}
-                          className="w-full border border-foreground/20 rounded-xl pl-11 pr-4 py-3 bg-white text-sm focus:ring-2 focus:ring-rose/20 focus:border-rose outline-none transition-all"
-                          placeholder="John"
-                        />
-                      </div>
-                    </div>
-                    <div className="relative">
-                      <label className="block text-[10px] font-bold text-foreground/50 uppercase tracking-widest mb-1.5 ml-1">Last Name</label>
-                      <div className="relative">
-                        <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
-                        <input
-                          required
-                          type="text"
-                          name="lastName"
-                          value={formData.lastName}
-                          onChange={handleInputChange}
-                          className="w-full border border-foreground/20 rounded-xl pl-11 pr-4 py-3 bg-white text-sm focus:ring-2 focus:ring-rose/20 focus:border-rose outline-none transition-all"
-                          placeholder="Doe"
-                        />
-                      </div>
-                    </div>
-                    <div className="relative">
-                      <label className="block text-[10px] font-bold text-foreground/50 uppercase tracking-widest mb-1.5 ml-1">Phone Number</label>
-                      <div className="relative">
-                        <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
-                        <input
-                          required
-                          type="tel"
-                          name="phone"
-                          value={formData.phone}
-                          onChange={handleInputChange}
-                          className="w-full border border-foreground/20 rounded-xl pl-11 pr-4 py-3 bg-white text-sm focus:ring-2 focus:ring-rose/20 focus:border-rose outline-none transition-all placeholder:text-foreground/30"
-                          placeholder="9876543210"
-                        />
-                      </div>
-                    </div>
-                    <div className="relative">
-                      <label className="block text-[10px] font-bold text-foreground/50 uppercase tracking-widest mb-1.5 ml-1">Email Address</label>
-                      <div className="relative">
-                        <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
-                        <input
-                          required
-                          type="email"
-                          name="email"
-                          value={formData.email}
-                          onChange={handleInputChange}
-                          className="w-full border border-foreground/20 rounded-xl pl-11 pr-4 py-3 bg-white text-sm focus:ring-2 focus:ring-rose/20 focus:border-rose outline-none transition-all placeholder:text-foreground/30"
-                          placeholder="name@email.com"
-                        />
-                      </div>
-                    </div>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                    First Name *
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    name="firstName"
+                    value={formData.firstName}
+                    onChange={handleInputChange}
+                    className="w-full border border-secondary rounded-lg px-3 py-2.5 bg-white text-sm outline-none focus:border-gold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                    Last Name *
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    name="lastName"
+                    value={formData.lastName}
+                    onChange={handleInputChange}
+                    className="w-full border border-secondary rounded-lg px-3 py-2.5 bg-white text-sm outline-none focus:border-gold"
+                  />
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                    Phone / WhatsApp Number *
+                  </label>
+                  <div className="relative">
+                    <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      required
+                      type="tel"
+                      name="phone"
+                      value={formData.phone}
+                      onChange={handleInputChange}
+                      className="w-full border border-secondary rounded-lg pl-10 pr-3.5 py-2.5 bg-white text-sm outline-none focus:border-gold"
+                    />
                   </div>
                 </div>
-
-                {/* Shipping Location Group */}
-                <div className="bg-primary/5 p-6 rounded-2xl border border-foreground/10 space-y-6">
-                  <div className="flex items-center gap-2 text-foreground/60 mb-2">
-                    <MapPin className="w-4 h-4" />
-                    <span className="text-xs font-bold uppercase tracking-widest">Shipping Address</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <div className="md:col-span-2 relative">
-                      <label className="block text-[10px] font-bold text-foreground/50 uppercase tracking-widest mb-1.5 ml-1">Street Address</label>
-                      <input
-                        required
-                        type="text"
-                        name="address"
-                        value={formData.address}
-                        onChange={handleInputChange}
-                        className="w-full border border-foreground/20 rounded-xl px-4 py-3 bg-white text-sm focus:ring-2 focus:ring-rose/20 focus:border-rose outline-none transition-all"
-                        placeholder="House No., Street Name, Area"
-                      />
-                    </div>
-                    <div className="relative">
-                      <label className="block text-[10px] font-bold text-foreground/50 uppercase tracking-widest mb-1.5 ml-1">Pincode</label>
-                      <input
-                        required
-                        type="text"
-                        name="zipCode"
-                        value={formData.zipCode}
-                        onChange={(e) => {
-                          handleInputChange(e);
-                          if (e.target.value.length === 6) fetchPostalData(e.target.value);
-                        }}
-                        className="w-full border border-foreground/30 rounded-xl px-4 py-3 bg-white text-sm focus:ring-2 focus:ring-rose/20 focus:border-rose outline-none transition-all font-mono"
-                        placeholder="110001"
-                      />
-                    </div>
-                    <div className="relative">
-                      <label className="block text-[10px] font-bold text-foreground/50 uppercase tracking-widest mb-1.5 ml-1">City</label>
-                      <input
-                        required
-                        type="text"
-                        name="city"
-                        value={formData.city}
-                        onChange={handleInputChange}
-                        className="w-full border border-foreground/20 rounded-xl px-4 py-3 bg-white text-sm focus:ring-2 focus:ring-rose/20 focus:border-rose outline-none transition-all"
-                      />
-                    </div>
-                    <div className="relative">
-                      <label className="block text-[10px] font-bold text-foreground/50 uppercase tracking-widest mb-1.5 ml-1">State</label>
-                      <input
-                        required
-                        type="text"
-                        name="state"
-                        value={formData.state}
-                        onChange={handleInputChange}
-                        className="w-full border border-foreground/20 rounded-xl px-4 py-3 bg-white text-sm focus:ring-2 focus:ring-rose/20 focus:border-rose outline-none transition-all"
-                      />
-                    </div>
-                    <div className="relative">
-                      <label className="block text-[10px] font-bold text-foreground/50 uppercase tracking-widest mb-1.5 ml-1">Country</label>
-                      <select
-                        name="country"
-                        value={formData.country}
-                        onChange={handleInputChange}
-                        className="w-full border border-foreground/30 rounded-xl px-4 py-3 bg-white text-sm focus:ring-2 focus:ring-rose/20 focus:border-rose outline-none transition-all appearance-none"
-                      >
-                        <option value="IN">India</option>
-                        <option value="US">United States</option>
-                        <option value="UK">United Kingdom</option>
-                        <option value="AU">Australia</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Gifting & Options */}
-                <div className="bg-sage/5 p-6 rounded-2xl border border-sage/20 space-y-4">
-                  <div className="flex items-center gap-2 text-sage mb-1">
-                    <Gift className="w-4 h-4" />
-                    <span className="text-xs font-bold uppercase tracking-widest">Extra Options</span>
-                  </div>
-                  
-                  <div className="space-y-4 pt-1">
-                    <label className="flex items-center gap-4 cursor-pointer group">
-                      <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all ${formData.isGift ? 'bg-rose border-rose shadow-sm shadow-rose/20' : 'border-foreground/30 group-hover:border-rose'}`}>
-                        {formData.isGift && <div className="w-2.5 h-1.5 border-l-2 border-b-2 border-white -rotate-45 mb-0.5" />}
-                      </div>
-                      <input 
-                        type="checkbox" 
-                        checked={formData.isGift} 
-                        onChange={(e) => setFormData(p => ({...p, isGift: e.target.checked}))}
-                        className="hidden"
-                      />
-                      <span className="text-sm font-medium text-foreground/80">This is a gift (+{formatPrice(GIFT_WRAP_FEE)})</span>
-                    </label>
-                    
-                    {formData.isGift && (
-                      <div className="pl-9 space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
-                        <input 
-                          type="text" 
-                          placeholder="Recipient Name"
-                          value={formData.recipientName}
-                          onChange={(e) => setFormData(p => ({...p, recipientName: e.target.value}))}
-                          className="w-full border border-secondary rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-rose/20 focus:border-rose"
-                        />
-                        <textarea 
-                          placeholder="Add a sweet gift message..."
-                          value={formData.giftMessage}
-                          onChange={(e) => setFormData(p => ({...p, giftMessage: e.target.value}))}
-                          className="w-full border border-secondary rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-rose/20 focus:border-rose h-24 resize-none"
-                        />
-                      </div>
-                    )}
-
-                    <label className="flex items-center gap-4 cursor-pointer pt-2 group">
-                      <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all ${formData.isForSomeoneElse ? 'bg-rose border-rose shadow-sm shadow-rose/20' : 'border-foreground/30 group-hover:border-rose'}`}>
-                        {formData.isForSomeoneElse && <div className="w-2.5 h-1.5 border-l-2 border-b-2 border-white -rotate-45 mb-0.5" />}
-                      </div>
-                      <input 
-                        type="checkbox" 
-                        checked={formData.isForSomeoneElse} 
-                        onChange={(e) => setFormData(p => ({...p, isForSomeoneElse: e.target.checked}))}
-                        className="hidden"
-                      />
-                      <span className="text-sm font-medium text-foreground/80">Sending to someone else?</span>
-                    </label>
-
-                    {formData.isForSomeoneElse && (
-                      <div className="pl-9 animate-in fade-in slide-in-from-top-2 duration-300">
-                        <input 
-                          type="tel" 
-                          placeholder="Recipient Phone Number"
-                          value={formData.recipientPhone}
-                          onChange={(e) => setFormData(p => ({...p, recipientPhone: e.target.value}))}
-                          className="w-full border border-secondary rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-rose/20 focus:border-rose"
-                        />
-                      </div>
-                    )}
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                    Email Address *
+                  </label>
+                  <div className="relative">
+                    <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      required
+                      type="email"
+                      name="email"
+                      value={formData.email}
+                      onChange={handleInputChange}
+                      className="w-full border border-secondary rounded-lg pl-10 pr-3.5 py-2.5 bg-white text-sm outline-none focus:border-gold"
+                    />
                   </div>
                 </div>
               </div>
 
-              {/* Step 3: Payment Section */}
-              <div className="space-y-6 pt-2 border-t border-secondary/30">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-8 h-8 rounded-full bg-rose text-white flex items-center justify-center font-serif font-bold text-sm">2</div>
-                  <h2 className="text-2xl font-serif font-semibold">Payment Method</h2>
+              <div className="pt-2 border-t border-secondary space-y-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <MapPin className="w-4 h-4 text-gold" />
+                  Shipping / Dispatch Address
                 </div>
 
-                <div className="space-y-4">
-                  {/* Razorpay Option */}
-                  <label className={`p-5 border-2 rounded-2xl flex items-center justify-between cursor-pointer transition-all ${formData.paymentMethod === 'razorpay' ? 'border-rose bg-rose/5 ring-1 ring-rose' : 'border-foreground/10 bg-white hover:border-rose/50'}`}>
-                    <div className="flex items-center gap-4">
-                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${formData.paymentMethod === 'razorpay' ? 'border-rose' : 'border-secondary'}`}>
-                        {formData.paymentMethod === 'razorpay' && <div className="w-2.5 h-2.5 bg-rose rounded-full" />}
-                      </div>
-                      <input 
-                        type="radio" 
-                        name="paymentMethod" 
-                        value="razorpay"
-                        checked={formData.paymentMethod === 'razorpay'}
-                        onChange={() => setFormData(p => ({...p, paymentMethod: 'razorpay'}))}
-                        className="hidden" 
-                      />
-                      <div className="flex flex-col">
-                        <span className="font-bold text-sm">Online Payment</span>
-                        <span className="text-xs text-foreground/60">Pay via UPI, Cards, Netbanking</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 text-foreground/30">
-                      <CreditCard className="w-5 h-5" />
-                      <Smartphone className="w-5 h-5" />
-                    </div>
-                  </label>
-
-                  {/* COD Option */}
-                  {isCODAvailable(formData.city) && (
-                    <label className={`p-5 border-2 rounded-2xl flex items-center justify-between cursor-pointer transition-all ${formData.paymentMethod === 'cod' ? 'border-rose bg-rose/5 ring-1 ring-rose' : 'border-foreground/10 bg-white hover:border-rose/50'}`}>
-                      <div className="flex items-center gap-4">
-                        <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${formData.paymentMethod === 'cod' ? 'border-rose' : 'border-secondary'}`}>
-                          {formData.paymentMethod === 'cod' && <div className="w-2.5 h-2.5 bg-rose rounded-full" />}
-                        </div>
-                        <input 
-                          type="radio" 
-                          name="paymentMethod" 
-                          value="cod"
-                          checked={formData.paymentMethod === 'cod'}
-                          onChange={() => setFormData(p => ({...p, paymentMethod: 'cod'}))}
-                          className="hidden" 
-                        />
-                        <div className="flex flex-col">
-                          <span className="font-bold text-sm">Cash on Delivery (COD)</span>
-                          <span className="text-xs text-foreground/60">Pay at the time of delivery</span>
-                        </div>
-                      </div>
-                      <Package className="w-5 h-5 text-foreground/30" />
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                  <div className="col-span-2">
+                    <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                      Street / Shop / House Address *
                     </label>
+                    <input
+                      required
+                      type="text"
+                      name="address"
+                      value={formData.address}
+                      onChange={handleInputChange}
+                      placeholder="House / Shop No., Building, Street, Locality"
+                      className="w-full border border-secondary rounded-lg px-3.5 py-2.5 bg-white text-sm outline-none focus:border-gold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                      Pincode *
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      name="zipCode"
+                      value={formData.zipCode}
+                      onChange={(e) => {
+                        handleInputChange(e);
+                        if (e.target.value.length === 6) fetchPostalData(e.target.value);
+                      }}
+                      placeholder="281121"
+                      className="w-full border border-secondary rounded-lg px-3 py-2.5 bg-white text-sm font-mono outline-none focus:border-gold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                      City *
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      name="city"
+                      value={formData.city}
+                      onChange={handleInputChange}
+                      className="w-full border border-secondary rounded-lg px-3 py-2.5 bg-white text-sm outline-none focus:border-gold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                      State *
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      name="state"
+                      value={formData.state}
+                      onChange={handleInputChange}
+                      className="w-full border border-secondary rounded-lg px-3 py-2.5 bg-white text-sm outline-none focus:border-gold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                      Country
+                    </label>
+                    <select
+                      name="country"
+                      value={formData.country}
+                      onChange={handleInputChange}
+                      className="w-full border border-secondary rounded-lg px-3 py-2.5 bg-white text-sm outline-none focus:border-gold"
+                    >
+                      <option value="IN">India</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {settings.operations.enableCorporatePackaging && (
+                <div className="pt-2 border-t border-secondary space-y-3">
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.isCorporatePackaging}
+                      onChange={(e) =>
+                        setFormData((p) => ({
+                          ...p,
+                          isCorporatePackaging: e.target.checked,
+                        }))
+                      }
+                      className="w-4 h-4 accent-navy"
+                    />
+                    <span className="text-sm font-medium text-foreground">
+                      Add Order / Dispatch Note
+                      {settings.operations.corporatePackagingFee > 0 &&
+                        ` (+${formatPrice(settings.operations.corporatePackagingFee)})`}
+                    </span>
+                  </label>
+                  {formData.isCorporatePackaging && (
+                    <textarea
+                      name="dispatchNotes"
+                      value={formData.dispatchNotes}
+                      onChange={handleInputChange}
+                      placeholder="Add preferred transport, gift note, or packing instructions..."
+                      className="w-full border border-secondary rounded-lg px-3.5 py-2.5 bg-white text-sm outline-none focus:border-gold h-20 resize-none"
+                    />
                   )}
                 </div>
+              )}
+            </div>
 
-                <div className="pt-4">
-                  <button
-                    type="submit"
-                    disabled={isProcessing || isVerifyingPayment}
-                    className="w-full bg-foreground text-white py-5 rounded-2xl font-bold hover:bg-rose transition-all flex justify-center items-center h-16 disabled:bg-foreground/70 shadow-lg shadow-foreground/10 active:scale-[0.98]"
-                  >
-                    {isVerifyingPayment ? (
-                      <div className="flex items-center gap-3">
-                        <Loader size="sm" />
-                        <span>Confirming with Bank...</span>
+            {/* Step 2: Dynamic UPI QR Payment ONLY */}
+            <div className="bg-primary p-4 sm:p-6 rounded-xl border border-secondary space-y-4 sm:space-y-5">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <ShieldCheck className="w-4 h-4 text-gold shrink-0" />
+                  Step 2 — Scan Dynamic UPI QR &amp; Enter UTR
+                </div>
+                <span className="text-[11px] sm:text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+                  UPI Only • Exact Amount Pre-Filled
+                </span>
+              </div>
+
+              <div className="bg-white rounded-xl sm:rounded-2xl border border-secondary p-3.5 sm:p-5 md:p-6 shadow-xs">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-6 items-center">
+                  {/* Dynamic QR Column */}
+                  <div className="md:col-span-5 flex flex-col items-center text-center bg-muted/40 rounded-xl p-3.5 sm:p-4 border border-secondary/70">
+                    <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-navy mb-2">
+                      <QrCode className="w-4 h-4 text-gold shrink-0" />
+                      <span>Scan via GPay / PhonePe / Paytm</span>
+                    </div>
+                    <QrCodeDisplay
+                      value={dynamicUpiUri}
+                      size={168}
+                      className="w-[160px] h-[160px] sm:w-[188px] sm:h-[188px]"
+                      alt={`UPI QR Code for ${formatPrice(grandTotal)}`}
+                    />
+                    <div className="mt-2.5 sm:mt-3">
+                      <p className="text-[11px] sm:text-xs text-muted-foreground">Exact Payable Amount</p>
+                      <p className="text-xl sm:text-2xl font-serif font-bold text-navy tabular-nums">
+                        {formatPrice(grandTotal)}
+                      </p>
+                    </div>
+                    <a
+                      href={dynamicUpiUri}
+                      className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-navy text-white text-xs font-semibold hover:bg-slate-ink transition-colors md:hidden"
+                    >
+                      Open UPI App Directly
+                    </a>
+                  </div>
+
+                  {/* Payee Details + UTR Input */}
+                  <div className="md:col-span-7 space-y-3.5 sm:space-y-4">
+                    <div className="bg-muted/60 border border-secondary rounded-xl p-3 sm:p-4 space-y-2.5 text-xs">
+                      <div>
+                        <span className="text-muted-foreground block text-[10px] sm:text-[11px] uppercase tracking-wider">
+                          Banking Payee Name
+                        </span>
+                        <span className="font-bold text-xs sm:text-sm text-foreground break-words">{payeeName}</span>
                       </div>
-                    ) : isProcessing ? (
-                      <Loader size="sm" />
-                    ) : (
-                      `Complete Order • ${formatPrice(grandTotal)}`
-                    )}
-                  </button>
-                  <p className="mt-4 text-[10px] text-foreground/40 text-center flex items-center justify-center gap-1.5">
-                    <Info className="w-3.5 h-3.5" />
-                    Payments are encrypted and processed by Razorpay. Safe & Secure.
+
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-secondary/70">
+                        <div className="min-w-0">
+                          <span className="text-muted-foreground block text-[10px] sm:text-[11px] uppercase tracking-wider">
+                            UPI ID
+                          </span>
+                          <span className="font-mono font-semibold text-xs sm:text-sm text-navy break-all">
+                            {upiId}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyText(upiId, "upiId")}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-secondary text-xs font-medium hover:bg-secondary/40 flex-shrink-0"
+                        >
+                          {copiedField === "upiId" ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-secondary/70">
+                        <div className="min-w-0">
+                          <span className="text-muted-foreground block text-[10px] sm:text-[11px] uppercase tracking-wider">
+                            UPI Mobile Number
+                          </span>
+                          <span className="font-mono font-semibold text-xs sm:text-sm text-navy break-all">
+                            {upiNumber}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyText(upiNumber, "upiNumber")}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-secondary text-xs font-medium hover:bg-secondary/40 flex-shrink-0"
+                        >
+                          {copiedField === "upiNumber" ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-foreground mb-1.5">
+                        UPI Transaction ID / UTR Number *
+                      </label>
+                      <input
+                        required
+                        type="text"
+                        name="utrNumber"
+                        value={formData.utrNumber}
+                        onChange={handleInputChange}
+                        placeholder="e.g. 432198765432 or T2412121034..."
+                        className="w-full border border-secondary rounded-lg px-3 sm:px-3.5 py-2 sm:py-2.5 bg-white text-xs sm:text-sm font-mono outline-none focus:border-gold"
+                      />
+                      <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
+                        After scanning &amp; paying <strong>{formatPrice(grandTotal)}</strong>, paste your 12-digit UTR / UPI Ref ID above. Your order stays Pending until our team verifies payment and marks it Confirmed.
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                        Payment Screenshot (Optional)
+                      </label>
+                      <label className="flex items-center gap-2.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-lg border border-dashed border-secondary bg-muted/30 hover:bg-muted/60 cursor-pointer text-xs text-muted-foreground transition-colors">
+                        <Upload className="w-4 h-4 text-gold flex-shrink-0" />
+                        <span className="truncate">
+                          {screenshotFile ? screenshotFile.name : "Attach UPI payment screenshot (optional)"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => setScreenshotFile(e.target.files?.[0] || null)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Strict No Return Notice */}
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 sm:p-4 flex items-start gap-2.5 sm:gap-3 text-xs text-amber-950">
+                <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                <div className="space-y-1 leading-relaxed">
+                  <p className="font-semibold">No Return Policy Notice</p>
+                  <p>
+                    All orders follow a strict <strong>No Return Policy</strong>. If you receive a damaged or wrong item, share a continuous parcel <strong>unboxing video</strong> within <strong>2 hours of delivery</strong> on WhatsApp ({settings.business.phone || "+91 98968 32066"}).
                   </p>
                 </div>
+              </div>
+
+              <div className="pt-1 sm:pt-2">
+                <button
+                  type="submit"
+                  disabled={isProcessing}
+                  className="w-full bg-navy text-white py-3.5 px-4 rounded-xl font-bold text-xs sm:text-sm md:text-base leading-snug text-center hover:bg-gold transition-all flex justify-center items-center min-h-12 disabled:opacity-60 shadow-md"
+                >
+                  {isProcessing ? (
+                    <Loader size="sm" />
+                  ) : (
+                    `Place Order for Verification • ${formatPrice(grandTotal)}`
+                  )}
+                </button>
+                <p className="mt-2.5 sm:mt-3 text-[11px] text-muted-foreground text-center flex items-center justify-center gap-1.5">
+                  <Info className="w-3.5 h-3.5 shrink-0" />
+                  <span>Order status begins as Pending Verification &amp; updates to Confirmed once UTR is verified</span>
+                </p>
               </div>
             </div>
           </form>
         </div>
 
-        {/* Desktop Sidebar (Hidden on mobile) */}
-        <div className="hidden lg:block lg:w-1/3">
-          {renderOrderSummary()}
-        </div>
+        <div className="hidden lg:block lg:w-1/3">{renderOrderSummary()}</div>
       </div>
 
-      {/* Auth Guard Modal */}
       <Modal
         isOpen={showAuthModal}
         onClose={() => {
           if (!user) router.push("/cart");
           else setShowAuthModal(false);
         }}
-        title="Welcome to Checkout"
+        title="Sign In Required"
         className="max-w-md"
       >
-        <div className="text-center py-6">
-          <div className="w-20 h-20 bg-rose/10 rounded-full flex items-center justify-center mx-auto mb-6 text-rose">
-            <User className="w-10 h-10" />
+        <div className="text-center py-3 sm:py-6">
+          <div className="w-12 h-12 sm:w-16 sm:h-16 bg-primary border border-secondary rounded-full flex items-center justify-center mx-auto mb-4 sm:mb-5 text-navy">
+            <User className="w-6 h-6 sm:w-8 sm:h-8" />
           </div>
-          <h3 className="text-xl font-serif font-bold mb-3">Almost there!</h3>
-          <p className="text-foreground/70 mb-8 leading-relaxed text-sm px-4">
-            Please sign in to complete your checkout. This helps us track your order and store your preferences.
+          <h3 className="text-lg sm:text-xl font-serif font-bold mb-2">
+            Sign in to Complete Checkout
+          </h3>
+          <p className="text-muted-foreground mb-5 sm:mb-6 text-xs sm:text-sm px-2 sm:px-4">
+            Sign in to your {settings.business.companyName} account to track dispatches, check order updates, and manage wholesale orders.
           </p>
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2.5 sm:gap-3">
             <button
               onClick={handleLoginRedirect}
-              className="w-full bg-foreground text-white py-4 rounded-xl font-bold hover:bg-rose transition-colors shadow-md transition-all active:scale-[0.98]"
+              className="w-full bg-navy text-white py-3 sm:py-3.5 rounded-lg text-sm font-semibold hover:bg-gold transition-colors"
             >
               Sign In to Continue
             </button>
             <button
               onClick={() => router.push("/cart")}
-              className="w-full text-foreground/50 text-sm hover:underline font-medium"
+              className="w-full text-muted-foreground text-xs sm:text-sm hover:underline font-medium py-1"
             >
-              Go back to bag
+              Return to Cart
             </button>
           </div>
         </div>
