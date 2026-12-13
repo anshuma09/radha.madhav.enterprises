@@ -5,13 +5,22 @@ const KNOWN_CATEGORY_CODES: Record<string, string> = {
   "mobile-computer-accessories": "MOB",
   "home-and-kitchen": "HOM",
   "home-kitchen": "HOM",
+  "kitchen-essentials": "KIT",
+  "bathroom-essentials": "BTH",
   "toys-and-games": "TOY",
   "beauty-products": "BTY",
   "baby-products": "BAB",
+  "baby-products-and-toys": "BPT",
+  "health-and-beauty-products": "HBP",
   "office-and-stationery": "OFF",
+  "home-improvement": "HIM",
   gifts: "GFT",
   bags: "BAG",
   "packing-materials": "PKG",
+  "spiritual-and-divine": "SPD",
+  electronics: "ELE",
+  gadgets: "GAD",
+  "winter-products": "WIN",
 };
 
 const STOP_WORDS = new Set(["AND", "OF", "THE", "FOR", "IN", "WITH", "TO", "A", "AN"]);
