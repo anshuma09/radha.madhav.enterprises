@@ -12,7 +12,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     phone: "+91 98968 32066",
     whatsappNumber: "919896832066",
     whatsappChannelUrl: "https://chat.whatsapp.com/ITa3972orHuEaj0vIVJuTN?s=cl&p=a&iam=2",
-    address: "#162 Basera Baikunth",
+    address: "#168 Basera Baikunth",
     cityStatePin: "Vrindavan, Uttar Pradesh 281121",
     website: "radhamadhaventerprises.in",
     gstin: "",
