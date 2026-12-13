@@ -430,9 +430,21 @@ export default function AdminProductsPage() {
       setProducts(products.filter((p) => p.id !== id));
       addToast("Product deleted", "success");
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "";
-      if (msg.includes("violates foreign key constraint") || msg.includes("order_items")) {
-        addToast("Product is part of past orders. Mark it Out of Stock instead.", "error");
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === "object" && err !== null && "message" in err
+            ? String((err as { message?: unknown }).message || "")
+            : "";
+      if (
+        msg.includes("23503") ||
+        msg.includes("foreign key") ||
+        msg.includes("order_items")
+      ) {
+        addToast(
+          "This product is linked to past orders and cannot be deleted. Mark it Out of Stock instead.",
+          "error"
+        );
       } else {
         addToast(msg || "Failed to delete product", "error");
       }

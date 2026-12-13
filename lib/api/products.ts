@@ -222,6 +222,9 @@ export async function deleteProduct(id: string): Promise<void> {
     throw new Error("Supabase is not configured.");
   }
   const { error } = await supabase.from("products").delete().eq("id", id);
-  if (error) throw error;
+  if (error) {
+    const details = `${error.code || ""} ${error.message || ""} ${error.details || ""}`.trim();
+    throw new Error(details || "Failed to delete product");
+  }
   invalidateProductsCache();
 }
