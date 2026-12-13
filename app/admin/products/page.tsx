@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Plus, Trash2, Search, X, Pencil, ImageOff, Check } from "lucide-react";
+import { Plus, Trash2, Search, X, Pencil, ImageOff, Check, RefreshCw, FolderPlus } from "lucide-react";
 import { fetchProducts, createProduct, deleteProduct, updateProduct } from "@/lib/api/products";
-import { fetchCategories } from "@/lib/api/categories";
+import { fetchCategories, createCategory, createSubcategory } from "@/lib/api/categories";
 import { uploadFile } from "@/lib/api/storage";
+import { generateNextProductSku, getCategorySkuPrefix } from "@/lib/sku";
 import { Category, Product } from "@/types";
 import { formatPrice } from "@/lib/utils";
 import { Loader } from "@/components/ui/Loader";
@@ -36,10 +37,27 @@ export default function AdminProductsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Inline quick category / subcategory inside Product modal
+  const [inlineCatOpen, setInlineCatOpen] = useState(false);
+  const [inlineCatName, setInlineCatName] = useState("");
+  const [savingInlineCat, setSavingInlineCat] = useState(false);
+  const [inlineSubOpen, setInlineSubOpen] = useState(false);
+  const [inlineSubName, setInlineSubName] = useState("");
+  const [savingInlineSub, setSavingInlineSub] = useState(false);
+
+  // Quick Add Category / Subcategory modal from page toolbar
+  const [isCatModalOpen, setIsCatModalOpen] = useState(false);
+  const [catModalMode, setCatModalMode] = useState<"category" | "subcategory">("category");
+  const [catModalName, setCatModalName] = useState("");
+  const [catModalParentId, setCatModalParentId] = useState("");
+  const [savingCatModal, setSavingCatModal] = useState(false);
+
   const { addToast } = useToast();
 
   useEffect(() => {
@@ -50,9 +68,12 @@ export default function AdminProductsPage() {
 
   const loadCategories = async () => {
     try {
-      setCategories(await fetchCategories());
+      const fresh = await fetchCategories();
+      setCategories(fresh);
+      return fresh;
     } catch {
       console.error("Failed to load categories");
+      return categories;
     }
   };
 
@@ -69,12 +90,22 @@ export default function AdminProductsPage() {
 
   const openAddModal = () => {
     setEditingId(null);
+    setSkuManuallyEdited(false);
+    setInlineCatOpen(false);
+    setInlineSubOpen(false);
+    setInlineCatName("");
+    setInlineSubName("");
     setForm(EMPTY_FORM);
     setIsModalOpen(true);
   };
 
   const openEditModal = (product: Product) => {
     setEditingId(product.id);
+    setSkuManuallyEdited(Boolean(product.sku));
+    setInlineCatOpen(false);
+    setInlineSubOpen(false);
+    setInlineCatName("");
+    setInlineSubName("");
     setForm({
       name: product.name,
       sku: product.sku || "",
@@ -91,6 +122,134 @@ export default function AdminProductsPage() {
       imageFile: null,
     });
     setIsModalOpen(true);
+  };
+
+  const applyCategoryChange = (
+    nextCategoryId: string,
+    nextSubcategoryId = "",
+    catList: Category[] = categories,
+    forceAuto = false
+  ) => {
+    setForm((prev) => {
+      const shouldAuto = forceAuto || (!editingId && !skuManuallyEdited);
+      const nextSku = shouldAuto
+        ? generateNextProductSku({
+            products,
+            categories: catList,
+            categoryId: nextCategoryId,
+            subcategoryId: nextSubcategoryId,
+          })
+        : prev.sku;
+      return {
+        ...prev,
+        categoryId: nextCategoryId,
+        subcategoryId: nextSubcategoryId,
+        sku: nextSku,
+      };
+    });
+  };
+
+  const handleRegenerateSku = () => {
+    setSkuManuallyEdited(false);
+    const nextSku = generateNextProductSku({
+      products,
+      categories,
+      categoryId: form.categoryId,
+      subcategoryId: form.subcategoryId,
+    });
+    setForm((prev) => ({ ...prev, sku: nextSku }));
+  };
+
+  const handleCreateInlineCategory = async () => {
+    const trimmed = inlineCatName.trim();
+    if (!trimmed) return;
+    setSavingInlineCat(true);
+    try {
+      const created = await createCategory({
+        name: trimmed,
+        slug: "",
+        description: "",
+        image: "",
+        displayOrder: categories.length + 1,
+      });
+      const updatedCats = await loadCategories();
+      setInlineCatName("");
+      setInlineCatOpen(false);
+      setSkuManuallyEdited(false);
+      applyCategoryChange(created.id, "", updatedCats, true);
+      addToast(`Category "${trimmed}" added! SKU updated.`, "success");
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to create category", "error");
+    } finally {
+      setSavingInlineCat(false);
+    }
+  };
+
+  const handleCreateInlineSubcategory = async () => {
+    const trimmed = inlineSubName.trim();
+    if (!trimmed || !form.categoryId) return;
+    setSavingInlineSub(true);
+    try {
+      const parentCat = categories.find((c) => c.id === form.categoryId);
+      const created = await createSubcategory({
+        categoryId: form.categoryId,
+        name: trimmed,
+        slug: "",
+        description: "",
+        displayOrder: (parentCat?.subcategories?.length || 0) + 1,
+      });
+      const updatedCats = await loadCategories();
+      setInlineSubName("");
+      setInlineSubOpen(false);
+      setSkuManuallyEdited(false);
+      applyCategoryChange(form.categoryId, created.id, updatedCats, true);
+      addToast(`Subcategory "${trimmed}" added! SKU updated.`, "success");
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to create subcategory", "error");
+    } finally {
+      setSavingInlineSub(false);
+    }
+  };
+
+  const handleCreateFromToolbarModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = catModalName.trim();
+    if (!trimmed) return;
+    if (catModalMode === "subcategory" && !catModalParentId) {
+      addToast("Please select a parent category", "error");
+      return;
+    }
+
+    setSavingCatModal(true);
+    try {
+      if (catModalMode === "category") {
+        await createCategory({
+          name: trimmed,
+          slug: "",
+          description: "",
+          image: "",
+          displayOrder: categories.length + 1,
+        });
+        addToast(`Category "${trimmed}" created!`, "success");
+      } else {
+        const parentCat = categories.find((c) => c.id === catModalParentId);
+        await createSubcategory({
+          categoryId: catModalParentId,
+          name: trimmed,
+          slug: "",
+          description: "",
+          displayOrder: (parentCat?.subcategories?.length || 0) + 1,
+        });
+        addToast(`Subcategory "${trimmed}" created!`, "success");
+      }
+      await loadCategories();
+      setCatModalName("");
+      setIsCatModalOpen(false);
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to save", "error");
+    } finally {
+      setSavingCatModal(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -113,10 +272,19 @@ export default function AdminProductsPage() {
       }
     }
 
+    const autoFilledSku =
+      form.sku.trim() ||
+      generateNextProductSku({
+        products,
+        categories,
+        categoryId: form.categoryId,
+        subcategoryId: form.subcategoryId,
+      });
+
     const images = finalImageUrl ? [finalImageUrl] : [];
     const payload: Omit<Product, "id"> = {
       name: form.name,
-      sku: form.sku.trim() || undefined,
+      sku: autoFilledSku,
       unit: form.unit.trim() || "Unit",
       price: parseFloat(form.price),
       wholesalePrice: form.wholesalePrice ? parseFloat(form.wholesalePrice) : undefined,
@@ -146,6 +314,7 @@ export default function AdminProductsPage() {
       setIsModalOpen(false);
       setForm(EMPTY_FORM);
       setEditingId(null);
+      setSkuManuallyEdited(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Unknown error";
       addToast(`Failed: ${msg}`, "error");
@@ -204,15 +373,30 @@ export default function AdminProductsPage() {
           <div>
             <h1 className="text-3xl font-serif font-bold">Products &amp; Wholesale Tiers</h1>
             <p className="text-xs text-muted-foreground mt-1">
-              Manage retail rates, wholesale MOQ pricing, stock status, and SKUs.
+              Manage retail rates, wholesale MOQ pricing, stock status, categories, and auto-generated SKUs.
             </p>
           </div>
-          <button
-            onClick={openAddModal}
-            className="bg-navy text-white px-4 py-2.5 rounded-lg font-semibold hover:bg-slate-ink transition-colors flex items-center gap-2 text-sm shadow-xs"
-          >
-            <Plus className="w-4 h-4" /> Add Product
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setCatModalMode("category");
+                setCatModalName("");
+                setCatModalParentId(categories[0]?.id || "");
+                setIsCatModalOpen(true);
+              }}
+              className="border border-secondary bg-white text-foreground px-3.5 py-2.5 rounded-lg font-semibold hover:bg-muted transition-colors flex items-center gap-2 text-sm shadow-xs"
+            >
+              <FolderPlus className="w-4 h-4 text-gold" /> Add Category / Subcategory
+            </button>
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="bg-navy text-white px-4 py-2.5 rounded-lg font-semibold hover:bg-slate-ink transition-colors flex items-center gap-2 text-sm shadow-xs"
+            >
+              <Plus className="w-4 h-4" /> Add Product
+            </button>
+          </div>
         </div>
 
         <div className="bg-white rounded-xl border border-secondary shadow-sm overflow-hidden">
@@ -495,15 +679,28 @@ export default function AdminProductsPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
-                    SKU Code
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-muted-foreground">
+                      SKU Code {skuManuallyEdited ? "" : "(Auto)"}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleRegenerateSku}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:text-gold transition-colors"
+                      title="Auto-generate next sequential SKU from category"
+                    >
+                      <RefreshCw className="w-3 h-3" /> Auto
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={form.sku}
-                    onChange={(e) => setForm({ ...form, sku: e.target.value.toUpperCase() })}
+                    onChange={(e) => {
+                      setSkuManuallyEdited(true);
+                      setForm({ ...form, sku: e.target.value.toUpperCase() });
+                    }}
                     className="w-full border border-secondary rounded-md px-3.5 py-2 bg-white text-sm font-mono outline-none focus:border-gold"
-                    placeholder="RME-PKG-001"
+                    placeholder="Select category to auto-generate"
                   />
                 </div>
                 <div>
@@ -576,17 +773,27 @@ export default function AdminProductsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
-                    Category *
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-muted-foreground">
+                      Category *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInlineCatOpen(!inlineCatOpen);
+                        setInlineSubOpen(false);
+                      }}
+                      className="text-[11px] font-semibold text-navy hover:text-gold inline-flex items-center gap-0.5"
+                    >
+                      <Plus className="w-3 h-3" /> New Category
+                    </button>
+                  </div>
                   <select
                     required
                     value={form.categoryId}
-                    onChange={(e) =>
-                      setForm({ ...form, categoryId: e.target.value, subcategoryId: "" })
-                    }
+                    onChange={(e) => applyCategoryChange(e.target.value, "")}
                     className="w-full border border-secondary rounded-md px-3.5 py-2 bg-white text-sm outline-none focus:border-gold"
                   >
                     <option value="">Select Category</option>
@@ -596,16 +803,51 @@ export default function AdminProductsPage() {
                       </option>
                     ))}
                   </select>
+
+                  {inlineCatOpen && (
+                    <div className="mt-2 p-2.5 rounded-lg bg-primary/50 border border-secondary flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={inlineCatName}
+                        onChange={(e) => setInlineCatName(e.target.value)}
+                        placeholder="New category name"
+                        className="flex-1 min-w-0 border border-secondary rounded px-2.5 py-1.5 bg-white text-xs outline-none focus:border-gold"
+                      />
+                      <button
+                        type="button"
+                        disabled={savingInlineCat || !inlineCatName.trim()}
+                        onClick={handleCreateInlineCategory}
+                        className="px-2.5 py-1.5 rounded bg-navy text-white text-xs font-semibold hover:bg-gold disabled:opacity-50 shrink-0"
+                      >
+                        {savingInlineCat ? "..." : "Save"}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
-                    Subcategory
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-muted-foreground">
+                      Subcategory
+                    </label>
+                    {form.categoryId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInlineSubOpen(!inlineSubOpen);
+                          setInlineCatOpen(false);
+                        }}
+                        className="text-[11px] font-semibold text-navy hover:text-gold inline-flex items-center gap-0.5"
+                      >
+                        <Plus className="w-3 h-3" /> New Subcategory
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={form.subcategoryId}
-                    onChange={(e) => setForm({ ...form, subcategoryId: e.target.value })}
-                    className="w-full border border-secondary rounded-md px-3.5 py-2 bg-white text-sm outline-none focus:border-gold"
+                    disabled={!form.categoryId}
+                    onChange={(e) => applyCategoryChange(form.categoryId, e.target.value)}
+                    className="w-full border border-secondary rounded-md px-3.5 py-2 bg-white text-sm outline-none focus:border-gold disabled:bg-muted/40"
                   >
                     <option value="">None</option>
                     {categories
@@ -616,6 +858,26 @@ export default function AdminProductsPage() {
                         </option>
                       ))}
                   </select>
+
+                  {inlineSubOpen && form.categoryId && (
+                    <div className="mt-2 p-2.5 rounded-lg bg-primary/50 border border-secondary flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={inlineSubName}
+                        onChange={(e) => setInlineSubName(e.target.value)}
+                        placeholder="New subcategory name"
+                        className="flex-1 min-w-0 border border-secondary rounded px-2.5 py-1.5 bg-white text-xs outline-none focus:border-gold"
+                      />
+                      <button
+                        type="button"
+                        disabled={savingInlineSub || !inlineSubName.trim()}
+                        onClick={handleCreateInlineSubcategory}
+                        className="px-2.5 py-1.5 rounded bg-navy text-white text-xs font-semibold hover:bg-gold disabled:opacity-50 shrink-0"
+                      >
+                        {savingInlineSub ? "..." : "Save"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -690,6 +952,153 @@ export default function AdminProductsPage() {
                   className="bg-navy text-white px-6 py-2 rounded-md font-semibold hover:bg-gold transition-colors min-w-[130px] disabled:opacity-70"
                 >
                   {isUploading ? "Uploading..." : isSubmitting ? <Loader size="sm" /> : editingId ? "Save Changes" : "Add Product"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {isCatModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md border border-secondary overflow-hidden">
+            <div className="p-4 border-b border-secondary flex justify-between items-center">
+              <h2 className="font-serif font-bold text-lg">Add Category / Subcategory</h2>
+              <button
+                type="button"
+                onClick={() => setIsCatModalOpen(false)}
+                className="p-1 hover:bg-muted rounded-full text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateFromToolbarModal} className="p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-2 p-1 bg-muted rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setCatModalMode("category")}
+                  className={`py-2 rounded-md text-xs font-semibold transition-colors ${
+                    catModalMode === "category"
+                      ? "bg-white text-navy shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  New Category
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCatModalMode("subcategory");
+                    if (!catModalParentId && categories[0]) {
+                      setCatModalParentId(categories[0].id);
+                    }
+                  }}
+                  className={`py-2 rounded-md text-xs font-semibold transition-colors ${
+                    catModalMode === "subcategory"
+                      ? "bg-white text-navy shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  New Subcategory
+                </button>
+              </div>
+
+              {catModalMode === "subcategory" && (
+                <div>
+                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                    Parent Category *
+                  </label>
+                  <select
+                    required
+                    value={catModalParentId}
+                    onChange={(e) => setCatModalParentId(e.target.value)}
+                    className="w-full border border-secondary rounded-md px-3.5 py-2 bg-white text-sm outline-none focus:border-gold"
+                  >
+                    <option value="">Select Category</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                  {catModalMode === "category" ? "Category Name *" : "Subcategory Name *"}
+                </label>
+                <input
+                  required
+                  type="text"
+                  value={catModalName}
+                  onChange={(e) => setCatModalName(e.target.value)}
+                  placeholder={
+                    catModalMode === "category"
+                      ? "e.g. Festive Decor"
+                      : "e.g. BOPP Packing Tapes"
+                  }
+                  className="w-full border border-secondary rounded-md px-3.5 py-2 bg-white text-sm outline-none focus:border-gold"
+                />
+              </div>
+
+              {catModalName.trim() && (
+                <div className="rounded-lg bg-primary/60 border border-secondary px-3 py-2 text-xs text-muted-foreground">
+                  Auto SKU format:{" "}
+                  <span className="font-mono font-semibold text-navy">
+                    {catModalMode === "category"
+                      ? `${getCategorySkuPrefix(
+                          [
+                            ...categories,
+                            {
+                              id: "__preview__",
+                              name: catModalName.trim(),
+                              slug: catModalName.trim().toLowerCase().replace(/\s+/g, "-"),
+                              description: "",
+                              image: "",
+                            },
+                          ],
+                          "__preview__"
+                        )}001`
+                      : `${getCategorySkuPrefix(
+                          categories.map((c) =>
+                            c.id === catModalParentId
+                              ? {
+                                  ...c,
+                                  subcategories: [
+                                    ...(c.subcategories || []),
+                                    {
+                                      id: "__preview_sub__",
+                                      categoryId: c.id,
+                                      name: catModalName.trim(),
+                                      slug: catModalName.trim().toLowerCase().replace(/\s+/g, "-"),
+                                    },
+                                  ],
+                                }
+                              : c
+                          ),
+                          catModalParentId,
+                          "__preview_sub__"
+                        )}001`}
+                  </span>
+                </div>
+              )}
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCatModalOpen(false)}
+                  className="px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted rounded-md"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCatModal || !catModalName.trim()}
+                  className="bg-navy text-white px-5 py-2 rounded-md text-sm font-semibold hover:bg-gold transition-colors disabled:opacity-60"
+                >
+                  {savingCatModal ? "Saving..." : catModalMode === "category" ? "Create Category" : "Create Subcategory"}
                 </button>
               </div>
             </form>

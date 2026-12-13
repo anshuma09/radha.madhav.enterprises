@@ -69,20 +69,36 @@ export async function fetchSubcategories(categoryId?: string): Promise<Subcatego
   }));
 }
 
+function toSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/[^\w-]+/g, "")
+    .replace(/^-+|-+$/g, "");
+}
+
 export async function createCategory(cat: Omit<Category, "id">) {
-  const { data, error } = await supabase
-    .from("categories")
-    .insert([
-      {
-        name: cat.name,
-        slug: cat.slug || cat.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, ""),
-        description: cat.description,
-        image: cat.image || null,
-        display_order: cat.displayOrder || 0,
-      },
-    ])
-    .select()
-    .single();
+  const baseSlug = cat.slug || toSlug(cat.name) || `category-${Date.now()}`;
+  const insertRow = async (slugValue: string) =>
+    supabase
+      .from("categories")
+      .insert([
+        {
+          name: cat.name.trim(),
+          slug: slugValue,
+          description: cat.description || "",
+          image: cat.image || null,
+          display_order: cat.displayOrder || 0,
+        },
+      ])
+      .select()
+      .single();
+
+  let { data, error } = await insertRow(baseSlug);
+  if (error?.code === "23505") {
+    ({ data, error } = await insertRow(`${baseSlug}-${Date.now().toString().slice(-4)}`));
+  }
 
   if (error) throw error;
   return data;
@@ -112,19 +128,28 @@ export async function deleteCategory(id: string) {
 }
 
 export async function createSubcategory(sub: Omit<Subcategory, "id">) {
-  const { data, error } = await supabase
-    .from("subcategories")
-    .insert([
-      {
-        category_id: sub.categoryId,
-        name: sub.name,
-        slug: sub.slug || sub.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, ""),
-        description: sub.description,
-        display_order: sub.displayOrder || 0,
-      },
-    ])
-    .select()
-    .single();
+  const baseSlug = sub.slug || toSlug(sub.name) || `sub-${Date.now()}`;
+  const insertRow = async (slugValue: string) =>
+    supabase
+      .from("subcategories")
+      .insert([
+        {
+          category_id: sub.categoryId,
+          name: sub.name.trim(),
+          slug: slugValue,
+          description: sub.description || "",
+          display_order: sub.displayOrder || 0,
+        },
+      ])
+      .select()
+      .single();
+
+  let { data, error } = await insertRow(baseSlug);
+  if (error?.code === "23505") {
+    ({ data, error } = await insertRow(
+      `${baseSlug}-${sub.categoryId.slice(0, 4)}-${Date.now().toString().slice(-3)}`
+    ));
+  }
 
   if (error) throw error;
   return data;
