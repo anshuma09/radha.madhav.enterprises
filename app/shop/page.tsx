@@ -37,7 +37,8 @@ function ShopContent() {
           params.set(key, value);
         }
       });
-      router.push(`${pathname}?${params.toString()}`, { scroll: false });
+      const query = params.toString();
+      router.push(query ? `${pathname}?${query}` : pathname, { scroll: false });
     },
     [searchParams, pathname, router]
   );
@@ -169,7 +170,9 @@ function ShopContent() {
           selectedCategory={selectedCategory}
           onSelectCategory={(cat) => updateFilters({ category: cat, subcategory: null })}
           selectedSubcategory={selectedSubcategory}
-          onSelectSubcategory={(sub) => updateFilters({ subcategory: sub })}
+          onSelectSubcategory={(sub, cat) =>
+            updateFilters({ ...(cat !== undefined ? { category: cat } : {}), subcategory: sub })
+          }
           isOpen={isMobileSidebarOpen}
           setIsOpen={setIsMobileSidebarOpen}
           sortBy={sortBy}

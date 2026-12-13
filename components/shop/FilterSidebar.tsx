@@ -12,7 +12,7 @@ interface FilterSidebarProps {
   selectedCategory: string | null;
   onSelectCategory: (category: string | null) => void;
   selectedSubcategory?: string | null;
-  onSelectSubcategory?: (subcategory: string | null) => void;
+  onSelectSubcategory?: (subcategory: string | null, category?: string | null) => void;
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
   sortBy: string;
@@ -60,7 +60,7 @@ export function FilterSidebar({
           <Filter className="w-5 h-5" />
           Filters
         </h3>
-        <button onClick={() => setIsOpen(false)} className="text-foreground/50 hover:text-foreground p-1">
+        <button type="button" onClick={() => setIsOpen(false)} className="text-foreground/50 hover:text-foreground p-1">
           <X className="w-5 h-5" />
         </button>
       </div>
@@ -72,13 +72,13 @@ export function FilterSidebar({
         <ul className="space-y-2.5">
           <li>
             <button
+              type="button"
               onClick={() => {
                 onSelectCategory(null);
-                if (onSelectSubcategory) onSelectSubcategory(null);
                 setIsOpen(false);
               }}
               className={cn(
-                "text-sm transition-colors text-left w-full py-0.5",
+                "text-sm transition-colors text-left w-full py-0.5 cursor-pointer",
                 selectedCategory === null
                   ? "text-navy font-semibold"
                   : "text-foreground hover:text-navy"
@@ -91,13 +91,13 @@ export function FilterSidebar({
             <li key={cat.id} className="space-y-1.5">
               <div className="flex items-center justify-between group">
                 <button
+                  type="button"
                   onClick={() => {
                     onSelectCategory(cat.slug);
-                    if (onSelectSubcategory) onSelectSubcategory(null);
                     setIsOpen(false);
                   }}
                   className={cn(
-                    "text-sm transition-colors text-left flex-1 py-0.5",
+                    "text-sm transition-colors text-left flex-1 py-0.5 cursor-pointer",
                     selectedCategory === cat.slug
                       ? "text-navy font-semibold"
                       : "text-foreground hover:text-navy"
@@ -107,8 +107,9 @@ export function FilterSidebar({
                 </button>
                 {cat.subcategories && cat.subcategories.length > 0 && (
                   <button
+                    type="button"
                     onClick={() => toggleExpand(cat.slug)}
-                    className="p-1 text-foreground/40 hover:text-foreground/80 transition-colors"
+                    className="p-1 text-foreground/40 hover:text-foreground/80 transition-colors cursor-pointer"
                     aria-label={`Expand ${cat.name}`}
                   >
                     {expandedCategories[cat.slug] || selectedCategory === cat.slug ? (
@@ -127,13 +128,17 @@ export function FilterSidebar({
                     {cat.subcategories.map((sub) => (
                       <li key={sub.id}>
                         <button
+                          type="button"
                           onClick={() => {
-                            onSelectCategory(cat.slug);
-                            if (onSelectSubcategory) onSelectSubcategory(sub.slug);
+                            if (onSelectSubcategory) {
+                              onSelectSubcategory(sub.slug, cat.slug);
+                            } else {
+                              onSelectCategory(cat.slug);
+                            }
                             setIsOpen(false);
                           }}
                           className={cn(
-                            "text-xs transition-colors text-left w-full py-0.5",
+                            "text-xs transition-colors text-left w-full py-0.5 cursor-pointer",
                             selectedSubcategory === sub.slug
                               ? "text-navy font-semibold"
                               : "text-muted-foreground hover:text-navy"
@@ -163,12 +168,13 @@ export function FilterSidebar({
           ].map((option) => (
             <li key={option.value}>
               <button
+                type="button"
                 onClick={() => {
                   setSortBy(option.value);
                   setIsOpen(false);
                 }}
                 className={cn(
-                  "text-sm transition-colors text-left w-full py-0.5",
+                  "text-sm transition-colors text-left w-full py-0.5 cursor-pointer",
                   sortBy === option.value
                     ? "text-navy font-semibold"
                     : "text-foreground hover:text-navy"
@@ -184,31 +190,33 @@ export function FilterSidebar({
   );
 
   return (
-    <AnimatePresence>
-      <aside className="hidden lg:block w-68 xl:w-72 flex-shrink-0 pr-8 border-r border-secondary/70">
-        <div className="sticky top-28">{content}</div>
+    <>
+      <aside className="hidden lg:block w-68 xl:w-72 flex-shrink-0 pr-6 border-r border-secondary/70">
+        <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pr-2">{content}</div>
       </aside>
 
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] lg:hidden">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/50 backdrop-blur-xs"
-            onClick={() => setIsOpen(false)}
-          />
-          <motion.div
-            initial={{ x: "-100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "-100%" }}
-            transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="absolute inset-y-0 left-0 w-[85vw] max-w-[320px] bg-white shadow-2xl p-6 overflow-y-auto flex flex-col"
-          >
-            {content}
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      <AnimatePresence>
+        {isOpen && (
+          <div className="fixed inset-0 z-[100] lg:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/50 backdrop-blur-xs"
+              onClick={() => setIsOpen(false)}
+            />
+            <motion.div
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 200 }}
+              className="absolute inset-y-0 left-0 w-[85vw] max-w-[320px] bg-white shadow-2xl p-6 overflow-y-auto flex flex-col"
+            >
+              {content}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
