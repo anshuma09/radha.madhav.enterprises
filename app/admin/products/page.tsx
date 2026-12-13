@@ -11,6 +11,12 @@ import { formatPrice } from "@/lib/utils";
 import { Loader } from "@/components/ui/Loader";
 import { useToast } from "@/context/ToastContext";
 
+interface GalleryImageItem {
+  id: string;
+  url: string;
+  file?: File;
+}
+
 const EMPTY_FORM = {
   name: "",
   sku: "",
@@ -21,10 +27,10 @@ const EMPTY_FORM = {
   description: "",
   categoryId: "",
   subcategoryId: "",
-  imageUrl: "",
+  gallery: [] as GalleryImageItem[],
+  pendingImageUrl: "",
   stock: true,
   featured: false,
-  imageFile: null as File | null,
 };
 
 type FormState = typeof EMPTY_FORM;
@@ -116,12 +122,65 @@ export default function AdminProductsPage() {
       description: product.description,
       categoryId: product.categoryId || "",
       subcategoryId: product.subcategoryId || "",
-      imageUrl: product.images?.[0] ?? "",
+      gallery: (product.images || []).filter(Boolean).map((url, idx) => ({
+        id: `existing-${idx}-${Date.now()}`,
+        url,
+      })),
+      pendingImageUrl: "",
       stock: product.inStock,
       featured: product.featured ?? false,
-      imageFile: null,
     });
     setIsModalOpen(true);
+  };
+
+  const handleAddImageFiles = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const additions: GalleryImageItem[] = Array.from(files).map((file, idx) => ({
+      id: `file-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      url: URL.createObjectURL(file),
+      file,
+    }));
+    setForm((prev) => ({ ...prev, gallery: [...prev.gallery, ...additions] }));
+  };
+
+  const handleAddImageUrl = () => {
+    const trimmed = form.pendingImageUrl.trim();
+    if (!trimmed) return;
+    setForm((prev) => ({
+      ...prev,
+      gallery: [
+        ...prev.gallery,
+        {
+          id: `url-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          url: trimmed,
+        },
+      ],
+      pendingImageUrl: "",
+    }));
+  };
+
+  const handleRemoveImage = (imageId: string) => {
+    setForm((prev) => {
+      const target = prev.gallery.find((g) => g.id === imageId);
+      if (target?.url.startsWith("blob:")) {
+        URL.revokeObjectURL(target.url);
+      }
+      return {
+        ...prev,
+        gallery: prev.gallery.filter((g) => g.id !== imageId),
+      };
+    });
+  };
+
+  const handleSetCoverImage = (imageId: string) => {
+    setForm((prev) => {
+      const selected = prev.gallery.find((g) => g.id === imageId);
+      if (!selected) return prev;
+      return {
+        ...prev,
+        gallery: [selected, ...prev.gallery.filter((g) => g.id !== imageId)],
+      };
+    });
   };
 
   const applyCategoryChange = (
@@ -256,21 +315,45 @@ export default function AdminProductsPage() {
     e.preventDefault();
     setIsSubmitting(true);
 
-    let finalImageUrl = form.imageUrl.trim();
+    const hasPendingFiles = form.gallery.some((item) => Boolean(item.file));
+    if (hasPendingFiles) {
+      setIsUploading(true);
+    }
 
-    if (form.imageFile) {
-      try {
-        setIsUploading(true);
-        const cleanName = form.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, "");
-        const customPath = `products/main/${cleanName}-${Date.now()}`;
-        finalImageUrl = await uploadFile(form.imageFile, "products", customPath);
-        addToast("Image uploaded successfully!", "success");
-      } catch {
-        addToast("Image upload failed. Using URL fallback.", "error");
-      } finally {
-        setIsUploading(false);
+    const cleanName =
+      form.name.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, "") || "product";
+
+    let failedUploads = 0;
+    const uploadedUrls = await Promise.all(
+      form.gallery.map(async (item, idx) => {
+        if (!item.file) return item.url.trim();
+        try {
+          const customPath = `products/main/${cleanName}-${Date.now()}-${idx}`;
+          return await uploadFile(item.file, "products", customPath);
+        } catch {
+          failedUploads += 1;
+          return null;
+        }
+      })
+    );
+
+    if (hasPendingFiles) {
+      setIsUploading(false);
+      if (failedUploads > 0) {
+        addToast(
+          `${failedUploads} photo upload failed. Please check Supabase Storage or retry.`,
+          "error"
+        );
+      } else {
+        addToast("Product photos uploaded successfully!", "success");
       }
     }
+
+    const pendingDirectUrl = form.pendingImageUrl.trim();
+    const images = [
+      ...uploadedUrls.filter((u): u is string => Boolean(u && !u.startsWith("blob:"))),
+      ...(pendingDirectUrl ? [pendingDirectUrl] : []),
+    ];
 
     const autoFilledSku =
       form.sku.trim() ||
@@ -281,7 +364,6 @@ export default function AdminProductsPage() {
         subcategoryId: form.subcategoryId,
       });
 
-    const images = finalImageUrl ? [finalImageUrl] : [];
     const payload: Omit<Product, "id"> = {
       name: form.name,
       sku: autoFilledSku,
@@ -882,39 +964,91 @@ export default function AdminProductsPage() {
               </div>
 
               <div className="space-y-3">
-                <label className="block text-xs font-semibold text-muted-foreground">
-                  Upload Product Image or External URL
-                </label>
-                <div className="relative border-2 border-dashed border-secondary rounded-lg p-4 hover:border-gold transition-all cursor-pointer text-center">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-muted-foreground">
+                    Product Photos ({form.gallery.length}) — First image is Main Cover
+                  </label>
+                </div>
+
+                {form.gallery.length > 0 && (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                    {form.gallery.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        className="relative group aspect-square rounded-lg border border-secondary overflow-hidden bg-muted"
+                      >
+                        <img
+                          src={item.url}
+                          alt={`Product photo ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        {idx === 0 ? (
+                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-navy text-white text-[10px] font-semibold shadow-xs">
+                            Cover
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSetCoverImage(item.id)}
+                            className="absolute bottom-1 left-1 right-1 py-0.5 rounded bg-black/70 text-white text-[10px] font-medium hover:bg-navy transition-colors"
+                          >
+                            Set Cover
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(item.id)}
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white hover:bg-red-600 flex items-center justify-center transition-colors"
+                          title="Remove photo"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="relative border-2 border-dashed border-secondary rounded-lg p-3.5 hover:border-gold transition-all cursor-pointer text-center">
                   <input
                     type="file"
                     accept="image/*"
+                    multiple
                     onChange={(e) => {
-                      const file = e.target.files?.[0] || null;
-                      if (file) {
-                        setForm({
-                          ...form,
-                          imageFile: file,
-                          imageUrl: URL.createObjectURL(file),
-                        });
-                      }
+                      handleAddImageFiles(e.target.files);
+                      e.target.value = "";
                     }}
                     className="absolute inset-0 opacity-0 cursor-pointer z-10"
                   />
                   <p className="text-xs font-medium text-muted-foreground">
-                    {form.imageFile ? form.imageFile.name : "Click to upload image (PNG, JPG, WebP)"}
+                    Click to select one or multiple photos (PNG, JPG, WebP)
                   </p>
                 </div>
 
-                <input
-                  type="url"
-                  value={form.imageUrl}
-                  onChange={(e) =>
-                    setForm({ ...form, imageUrl: e.target.value, imageFile: null })
-                  }
-                  className="w-full border border-secondary rounded-md px-3.5 py-2 bg-white text-sm outline-none focus:border-gold"
-                  placeholder="Or paste https://images.unsplash.com/..."
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={form.pendingImageUrl}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, pendingImageUrl: e.target.value }))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddImageUrl();
+                      }
+                    }}
+                    className="flex-1 min-w-0 border border-secondary rounded-md px-3.5 py-2 bg-white text-sm outline-none focus:border-gold"
+                    placeholder="Or paste image URL (https://...)"
+                  />
+                  <button
+                    type="button"
+                    disabled={!form.pendingImageUrl.trim()}
+                    onClick={handleAddImageUrl}
+                    className="px-3.5 py-2 rounded-md border border-secondary bg-muted/60 hover:bg-navy hover:text-white text-xs font-semibold transition-colors disabled:opacity-50 shrink-0"
+                  >
+                    + Add URL
+                  </button>
+                </div>
               </div>
 
               <div className="flex gap-6">
