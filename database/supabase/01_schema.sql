@@ -24,8 +24,8 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public profiles are viewable by everyone." ON public.profiles;
-CREATE POLICY "Public profiles are viewable by everyone."
-  ON public.profiles FOR SELECT USING (true);
+CREATE POLICY "Users can view own profile or admin all."
+  ON public.profiles FOR SELECT USING (auth.uid() = id OR public.is_admin());
 
 DROP POLICY IF EXISTS "Users can insert their own profile." ON public.profiles;
 CREATE POLICY "Users can insert their own profile."
@@ -515,7 +515,6 @@ DROP POLICY IF EXISTS "Admins have full access to invoices" ON public.invoices;
 CREATE POLICY "Admins have full access to invoices" ON public.invoices FOR ALL USING (public.is_admin());
 
 DROP POLICY IF EXISTS "Public can view invoice via share token" ON public.invoices;
-CREATE POLICY "Public can view invoice via share token" ON public.invoices FOR SELECT USING (share_token IS NOT NULL);
 
 INSERT INTO public.invoice_settings (id, business, defaults, appearance, visibility)
 VALUES (

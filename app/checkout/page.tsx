@@ -14,6 +14,7 @@ import { validateCoupon } from "@/lib/api/coupons";
 import { placeOrder } from "@/lib/api/orders";
 import { IS_DEMO_MODE } from "@/lib/demo";
 import { useAuth } from "@/context/AuthContext";
+import { supabase } from "@/lib/supabaseClient";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/config";
 import { calculateShippingCost } from "@/lib/delivery";
 import {
@@ -265,9 +266,22 @@ export default function CheckoutPage() {
     }
 
     try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        setShowAuthModal(true);
+        setIsProcessing(false);
+        return;
+      }
+
       const response = await fetch("/api/orders/bank-transfer", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: JSON.stringify(buildOrderPayload(uploadedScreenshotUrl)),
       });
 
