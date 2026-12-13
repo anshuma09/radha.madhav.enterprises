@@ -15,6 +15,70 @@ export interface Review {
   product?: { name: string };
 }
 
+export interface ReviewSummary {
+  avg: number;
+  count: number;
+}
+
+const SUMMARY_TTL_MS = 60_000;
+let summaryCache: { data: Record<string, ReviewSummary>; expiresAt: number } | null = null;
+let summaryPromise: Promise<Record<string, ReviewSummary>> | null = null;
+
+export function invalidateReviewSummaryCache() {
+  summaryCache = null;
+}
+
+export async function fetchReviewSummaryMap(): Promise<Record<string, ReviewSummary>> {
+  if (IS_DEMO_MODE) {
+    const map: Record<string, { sum: number; count: number }> = {};
+    for (const r of getDemoReviews()) {
+      if (!map[r.productId]) map[r.productId] = { sum: 0, count: 0 };
+      map[r.productId].sum += r.rating;
+      map[r.productId].count += 1;
+    }
+    const res: Record<string, ReviewSummary> = {};
+    for (const [k, v] of Object.entries(map)) {
+      res[k] = { avg: v.sum / v.count, count: v.count };
+    }
+    return res;
+  }
+  if (!isSupabaseConfigured) return {};
+
+  const now = Date.now();
+  if (summaryCache && summaryCache.expiresAt > now) {
+    return summaryCache.data;
+  }
+  if (summaryPromise) {
+    return summaryPromise;
+  }
+
+  summaryPromise = (async () => {
+    try {
+      const { data, error } = await supabase.from("reviews").select("product_id, rating");
+      if (error || !data) return {};
+      const acc: Record<string, { sum: number; count: number }> = {};
+      for (const row of data) {
+        if (!row.product_id) continue;
+        if (!acc[row.product_id]) acc[row.product_id] = { sum: 0, count: 0 };
+        acc[row.product_id].sum += Number(row.rating) || 0;
+        acc[row.product_id].count += 1;
+      }
+      const result: Record<string, ReviewSummary> = {};
+      for (const [pid, val] of Object.entries(acc)) {
+        result[pid] = { avg: val.sum / val.count, count: val.count };
+      }
+      summaryCache = { data: result, expiresAt: Date.now() + SUMMARY_TTL_MS };
+      return result;
+    } catch {
+      return {};
+    } finally {
+      summaryPromise = null;
+    }
+  })();
+
+  return summaryPromise;
+}
+
 export async function fetchProductReviews(productId: string): Promise<Review[]> {
   if (IS_DEMO_MODE) {
     return getDemoReviews().filter((r) => r.productId === productId);
@@ -114,6 +178,7 @@ export async function submitReview(
     .single();
 
   if (error) throw error;
+  invalidateReviewSummaryCache();
 
   return {
     id: data.id,
@@ -154,4 +219,5 @@ export async function deleteReview(reviewId: string): Promise<void> {
   }
   const { error } = await supabase.from("reviews").delete().eq("id", reviewId);
   if (error) throw error;
+  invalidateReviewSummaryCache();
 }

@@ -6,23 +6,17 @@ import { formatPrice } from "@/lib/utils";
 import { fetchAdminStats, DashboardStats } from "@/lib/api/analytics";
 import { Loader } from "@/components/ui/Loader";
 
-// Base stats template
-const STATS_TEMPLATE = [
-  { label: "Total Revenue", key: "totalRevenue", isCurrency: true, icon: IndianRupee },
-  { label: "Orders", key: "totalOrders", isCurrency: false, icon: ShoppingBag },
-  { label: "Customers", key: "totalCustomers", isCurrency: false, icon: Users },
-  { label: "Conversion Rate", key: "conversionRate", isCurrency: false, isPercent: true, icon: TrendingUp },
-];
-
 export default function AdminDashboardPage() {
   const [stats, setStats] = React.useState<DashboardStats | null>(null);
   const [loading, setLoading] = React.useState(true);
+  const [lastUpdated, setLastUpdated] = React.useState<string>("");
 
   React.useEffect(() => {
     async function loadStats() {
       try {
         const data = await fetchAdminStats();
         setStats(data);
+        setLastUpdated(new Date().toLocaleString());
       } catch (err) {
         console.error("Failed to load stats", err);
       } finally {
@@ -40,18 +34,56 @@ export default function AdminDashboardPage() {
     );
   }
 
+  const confirmedCount = stats?.confirmedOrdersCount ?? 0;
+  const pendingCount = stats?.pendingOrdersCount ?? 0;
+  const pendingRevenue = stats?.pendingRevenue ?? 0;
+  const partnerCount = stats?.partnerCount ?? 0;
+  const buyerCount = Math.max(0, (stats?.totalCustomers ?? 0) - partnerCount);
+
   const dashboardStats = [
-    { label: "Total Revenue", value: stats?.totalRevenue || 0, isCurrency: true, icon: IndianRupee, trend: stats?.revenueTrend || "+0%" },
-    { label: "Orders", value: stats?.totalOrders || 0, isCurrency: false, icon: ShoppingBag, trend: stats?.ordersTrend || "+0%" },
-    { label: "Customers", value: stats?.totalCustomers || 0, isCurrency: false, icon: Users, trend: stats?.customersTrend || "+0%" },
-    { label: "Conversion Rate", value: stats?.conversionRate || 0, isCurrency: false, isPercent: true, icon: TrendingUp, trend: stats?.conversionTrend || "+0%" },
+    {
+      label: "Confirmed Revenue",
+      value: stats?.totalRevenue || 0,
+      isCurrency: true,
+      icon: IndianRupee,
+      trend: stats?.revenueTrend || "No data",
+      subtext:
+        pendingRevenue > 0
+          ? `${formatPrice(pendingRevenue)} pending UTR verification`
+          : "Verified & paid orders only",
+    },
+    {
+      label: "Active Orders",
+      value: stats?.totalOrders || 0,
+      isCurrency: false,
+      icon: ShoppingBag,
+      trend: stats?.ordersTrend || "No data",
+      subtext: `${confirmedCount} confirmed • ${pendingCount} pending`,
+    },
+    {
+      label: "Buyers & Partners",
+      value: stats?.totalCustomers || 0,
+      isCurrency: false,
+      icon: Users,
+      trend: stats?.customersTrend || "No data",
+      subtext: `${partnerCount} partner • ${buyerCount} customer`,
+    },
+    {
+      label: "Buyer Conversion",
+      value: stats?.conversionRate || 0,
+      isCurrency: false,
+      isPercent: true,
+      icon: TrendingUp,
+      trend: stats?.conversionTrend || "No data",
+      subtext: "Registered buyers with orders",
+    },
   ];
   return (
     <div className="space-y-6 sm:space-y-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
         <h1 className="text-2xl sm:text-3xl font-serif font-semibold text-foreground">Dashboard</h1>
         <div className="text-xs sm:text-sm text-foreground/60">
-          Last updated: {new Date().toLocaleString()}
+          Last updated: {lastUpdated || new Date().toLocaleString()}
         </div>
       </div>
 
@@ -69,9 +101,12 @@ export default function AdminDashboardPage() {
             </div>
             <div>
               <p className="text-xs sm:text-sm font-medium text-foreground/60 mb-1 truncate">{stat.label}</p>
-              <h3 className="text-lg sm:text-2xl font-semibold">
+              <h3 className="text-lg sm:text-2xl font-semibold tabular-nums">
                 {stat.isCurrency ? formatPrice(stat.value) : stat.isPercent ? `${stat.value}%` : stat.value}
               </h3>
+              <p className="text-[10.5px] sm:text-xs text-muted-foreground mt-1 truncate" title={stat.subtext}>
+                {stat.subtext}
+              </p>
             </div>
           </div>
         ))}

@@ -35,6 +35,14 @@ function mapRow(p: Record<string, any>): Product {
   };
 }
 
+const PRODUCTS_TTL_MS = 30_000;
+let productsCache: { data: Product[]; expiresAt: number } | null = null;
+let productsPromise: Promise<Product[]> | null = null;
+
+export function invalidateProductsCache() {
+  productsCache = null;
+}
+
 export async function fetchProducts(): Promise<Product[]> {
   if (IS_DEMO_MODE) {
     return getDemoProducts();
@@ -43,21 +51,39 @@ export async function fetchProducts(): Promise<Product[]> {
     return [];
   }
 
-  const { data, error } = await supabase
-    .from("products")
-    .select(`
-      *,
-      categories (slug, name),
-      subcategories (slug, name)
-    `)
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    console.error("[fetchProducts] Error:", error.code, error.message);
-    throw new Error(`Failed to fetch products: ${error.message}`);
+  const now = Date.now();
+  if (productsCache && productsCache.expiresAt > now) {
+    return productsCache.data;
+  }
+  if (productsPromise) {
+    return productsPromise;
   }
 
-  return (data ?? []).map(mapRow);
+  productsPromise = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from("products")
+        .select(`
+          *,
+          categories (slug, name),
+          subcategories (slug, name)
+        `)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        console.error("[fetchProducts] Error:", error.code, error.message);
+        throw new Error(`Failed to fetch products: ${error.message}`);
+      }
+
+      const mapped = (data ?? []).map(mapRow);
+      productsCache = { data: mapped, expiresAt: Date.now() + PRODUCTS_TTL_MS };
+      return mapped;
+    } finally {
+      productsPromise = null;
+    }
+  })();
+
+  return productsPromise;
 }
 
 export async function fetchProductById(id: string): Promise<Product | null> {
@@ -134,6 +160,7 @@ export async function createProduct(product: Omit<Product, "id">): Promise<Produ
     .single();
 
   if (error) throw error;
+  invalidateProductsCache();
   return mapRow(data);
 }
 
@@ -182,6 +209,7 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
     .single();
 
   if (error) throw error;
+  invalidateProductsCache();
   return mapRow(data);
 }
 
@@ -195,4 +223,5 @@ export async function deleteProduct(id: string): Promise<void> {
   }
   const { error } = await supabase.from("products").delete().eq("id", id);
   if (error) throw error;
+  invalidateProductsCache();
 }

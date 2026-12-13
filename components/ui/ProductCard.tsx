@@ -7,7 +7,7 @@ import { Product } from "@/types";
 import { formatPrice } from "@/lib/utils";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
-import { fetchProductReviews } from "@/lib/api/reviews";
+import { fetchReviewSummaryMap } from "@/lib/api/reviews";
 
 interface ProductCardProps {
   product: Product;
@@ -22,19 +22,20 @@ export function ProductCard({ product }: ProductCardProps) {
   const [reviewCount, setReviewCount] = useState(0);
 
   React.useEffect(() => {
-    async function loadStats() {
-      try {
-        const reviews = await fetchProductReviews(product.id);
-        if (reviews.length > 0) {
-          const avg = reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length;
-          setRating(avg);
-          setReviewCount(reviews.length);
+    let active = true;
+    fetchReviewSummaryMap()
+      .then((map) => {
+        if (!active) return;
+        const summary = map[product.id];
+        if (summary && summary.count > 0) {
+          setRating(summary.avg);
+          setReviewCount(summary.count);
         }
-      } catch {
-        // Ignore silent rating fetch errors
-      }
-    }
-    loadStats();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [product.id]);
 
   const primaryImage =
@@ -64,6 +65,8 @@ export function ProductCard({ product }: ProductCardProps) {
           <img
             src={primaryImage}
             alt={product.name}
+            loading="lazy"
+            decoding="async"
             onError={() => setImgError(true)}
             className={`object-cover w-full h-full transition-transform duration-500 ${
               isHovered ? "scale-105" : "scale-100"

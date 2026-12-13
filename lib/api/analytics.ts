@@ -5,9 +5,13 @@ import { getDemoOrders, getDemoCustomers } from "@/lib/data/demoData";
 export interface DashboardStats {
   totalRevenue: number;
   revenueTrend: string;
+  pendingRevenue: number;
+  pendingOrdersCount: number;
+  confirmedOrdersCount: number;
   totalOrders: number;
   ordersTrend: string;
   totalCustomers: number;
+  partnerCount: number;
   customersTrend: string;
   conversionRate: number;
   conversionTrend: string;
@@ -23,8 +27,15 @@ export async function fetchAdminStats(): Promise<DashboardStats> {
   if (IS_DEMO_MODE) {
     const orders = getDemoOrders();
     const activeOrders = orders.filter((o) => o.status !== "cancelled");
-    const customers = getDemoCustomers();
-    const totalRevenue = activeOrders.reduce(
+    const verifiedOrders = activeOrders.filter((o) => o.status !== "pending");
+    const pendingOrders = activeOrders.filter((o) => o.status === "pending");
+    const customers = getDemoCustomers().filter((c) => c.role !== "admin");
+    const partnerCount = customers.filter((c) => c.role === "partner").length;
+    const totalRevenue = verifiedOrders.reduce(
+      (acc, o) => acc + Number(o.finalAmount || o.total || 0),
+      0
+    );
+    const pendingRevenue = pendingOrders.reduce(
       (acc, o) => acc + Number(o.finalAmount || o.total || 0),
       0
     );
@@ -45,16 +56,23 @@ export async function fetchAdminStats(): Promise<DashboardStats> {
     });
 
     const top = Object.values(itemCounts).sort((a, b) => b.count - a.count)[0] || null;
+    const uniqueBuyers = new Set(activeOrders.map((o) => o.userId).filter(Boolean)).size;
+    const convRate =
+      customers.length > 0 ? Math.min(Math.round((uniqueBuyers / customers.length) * 1000) / 10, 100) : 0;
 
     return {
       totalRevenue,
-      revenueTrend: "+18%",
+      revenueTrend: verifiedOrders.length > 0 ? "+100%" : "No data",
+      pendingRevenue,
+      pendingOrdersCount: pendingOrders.length,
+      confirmedOrdersCount: verifiedOrders.length,
       totalOrders: activeOrders.length,
-      ordersTrend: "+12%",
+      ordersTrend: activeOrders.length > 0 ? "+100%" : "No data",
       totalCustomers: customers.length,
-      customersTrend: "+10%",
-      conversionRate: 4.8,
-      conversionTrend: "+0.6%",
+      partnerCount,
+      customersTrend: customers.length > 0 ? "+100%" : "No data",
+      conversionRate: convRate,
+      conversionTrend: convRate > 0 ? `${convRate}%` : "No data",
       recentOrders: orders.slice(0, 5).map((o) => ({
         ...o,
         final_amount: o.finalAmount,
@@ -73,9 +91,13 @@ export async function fetchAdminStats(): Promise<DashboardStats> {
     return {
       totalRevenue: 0,
       revenueTrend: "No data",
+      pendingRevenue: 0,
+      pendingOrdersCount: 0,
+      confirmedOrdersCount: 0,
       totalOrders: 0,
       ordersTrend: "No data",
       totalCustomers: 0,
+      partnerCount: 0,
       customersTrend: "No data",
       conversionRate: 0,
       conversionTrend: "No data",
@@ -88,33 +110,80 @@ export async function fetchAdminStats(): Promise<DashboardStats> {
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   const sixtyDaysAgo = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
 
-  const { data: allOrders, error: ordersError } = await supabase
-    .from("orders")
-    .select("final_amount, status, created_at");
+  // Run primary queries in parallel instead of a 4-step sequential waterfall
+  const [ordersRes, profilesRes, itemsRes] = await Promise.all([
+    supabase
+      .from("orders")
+      .select(
+        "id, user_id, created_at, total, final_amount, delivery_charge, gst_amount, discount_amount, gift_wrap_charge, status"
+      )
+      .order("created_at", { ascending: false }),
+    supabase.from("profiles").select("id, email, name, created_at, role"),
+    supabase
+      .from("order_items")
+      .select("product_id, quantity, orders!inner(status)")
+      .neq("orders.status", "cancelled"),
+  ]);
 
-  if (ordersError) throw ordersError;
+  if (ordersRes.error) throw ordersRes.error;
+  if (profilesRes.error) throw profilesRes.error;
+  if (itemsRes.error) throw itemsRes.error;
 
-  const activeOrders = allOrders?.filter((o) => o.status !== "cancelled") || [];
-  const currentPeriodActive = activeOrders.filter((o) => new Date(o.created_at) >= thirtyDaysAgo);
+  const allOrders = ordersRes.data || [];
+  const allProfiles = profilesRes.data || [];
+  const itemsData = itemsRes.data || [];
+
+  const profileMap = new Map(allProfiles.map((p) => [p.id, p]));
+
+  const activeOrders = allOrders.filter((o) => o.status !== "cancelled");
+  const verifiedOrders = activeOrders.filter((o) => o.status !== "pending");
+  const pendingOrders = activeOrders.filter((o) => o.status === "pending");
+
+  const getOrderAmount = (o: {
+    final_amount?: number | null;
+    total?: number | null;
+    discount_amount?: number | null;
+    delivery_charge?: number | null;
+    gift_wrap_charge?: number | null;
+  }) =>
+    o.final_amount != null
+      ? Number(o.final_amount)
+      : Number(o.total || 0) -
+        Number(o.discount_amount || 0) +
+        Number(o.delivery_charge || 0) +
+        Number(o.gift_wrap_charge || 0);
+
+  const currentPeriodVerified = verifiedOrders.filter(
+    (o) => new Date(o.created_at) >= thirtyDaysAgo
+  );
+  const previousPeriodVerified = verifiedOrders.filter((o) => {
+    const d = new Date(o.created_at);
+    return d >= sixtyDaysAgo && d < thirtyDaysAgo;
+  });
+
+  const currentPeriodActive = activeOrders.filter(
+    (o) => new Date(o.created_at) >= thirtyDaysAgo
+  );
   const previousPeriodActive = activeOrders.filter((o) => {
     const d = new Date(o.created_at);
     return d >= sixtyDaysAgo && d < thirtyDaysAgo;
   });
 
-  const totalRevenue = activeOrders.reduce((acc, order) => acc + (order.final_amount || 0), 0);
-  const currentRevenue = currentPeriodActive.reduce((acc, o) => acc + (o.final_amount || 0), 0);
-  const previousRevenue = previousPeriodActive.reduce((acc, o) => acc + (o.final_amount || 0), 0);
+  const totalRevenue =
+    Math.round(verifiedOrders.reduce((acc, order) => acc + getOrderAmount(order), 0) * 100) / 100;
+  const pendingRevenue =
+    Math.round(pendingOrders.reduce((acc, order) => acc + getOrderAmount(order), 0) * 100) / 100;
+  const currentRevenue = currentPeriodVerified.reduce((acc, o) => acc + getOrderAmount(o), 0);
+  const previousRevenue = previousPeriodVerified.reduce((acc, o) => acc + getOrderAmount(o), 0);
 
   const revenueTrend = calculateTrend(currentRevenue, previousRevenue);
   const ordersTrend = calculateTrend(currentPeriodActive.length, previousPeriodActive.length);
 
-  const { data: allProfiles, error: profilesError } = await supabase
-    .from("profiles")
-    .select("id, created_at, role");
+  // Include both standard Customers ('user') and Partners ('partner'), excluding Admins
+  const customers = allProfiles.filter((p) => p.role !== "admin");
+  const partnerCount = customers.filter((p) => p.role === "partner").length;
+  const customerIdSet = new Set(customers.map((c) => c.id));
 
-  if (profilesError) throw profilesError;
-
-  const customers = allProfiles?.filter((p) => p.role === "user") || [];
   const currentCustomersCount = customers.filter(
     (p) => new Date(p.created_at) >= thirtyDaysAgo
   ).length;
@@ -125,42 +194,28 @@ export async function fetchAdminStats(): Promise<DashboardStats> {
 
   const customersTrend = calculateTrend(currentCustomersCount, previousCustomersCount);
 
-  const currentConversionRate =
-    currentCustomersCount > 0 ? (currentPeriodActive.length / currentCustomersCount) * 5.2 : 0;
-  const previousConversionRate =
-    previousCustomersCount > 0 ? (previousPeriodActive.length / previousCustomersCount) * 5.2 : 0;
+  const uniqueOrderingBuyers = new Set(
+    activeOrders.map((o) => o.user_id).filter((uid) => uid && customerIdSet.has(uid))
+  ).size;
+  const conversionRate =
+    customers.length > 0
+      ? Math.min(Math.round((uniqueOrderingBuyers / customers.length) * 1000) / 10, 100)
+      : 0;
 
-  const conversionRate = Math.min(Math.round(currentConversionRate * 10) / 10, 100);
-  const conversionTrend = calculateTrend(currentConversionRate, previousConversionRate);
+  const verifiedPercent =
+    activeOrders.length > 0 ? Math.round((verifiedOrders.length / activeOrders.length) * 100) : 0;
+  const conversionTrend = activeOrders.length > 0 ? `${verifiedPercent}% verified` : "No data";
 
-  const { data: recentOrders, error: recentError } = await supabase
-    .from("orders")
-    .select(`
-      id,
-      created_at,
-      total,
-      final_amount,
-      delivery_charge,
-      gst_amount,
-      discount_amount,
-      gift_wrap_charge,
-      status,
-      profiles!user_id (email, name)
-    `)
-    .order("created_at", { ascending: false })
-    .limit(5);
-
-  if (recentError) throw recentError;
-
-  const { data: itemsData, error: itemsError } = await supabase
-    .from("order_items")
-    .select("product_id, quantity, orders!inner(status)")
-    .neq("orders.status", "cancelled");
-
-  if (itemsError) throw itemsError;
+  const recentOrders = allOrders.slice(0, 5).map((o) => {
+    const prof = profileMap.get(o.user_id);
+    return {
+      ...o,
+      profiles: prof ? { email: prof.email, name: prof.name } : null,
+    };
+  });
 
   let topProduct = null;
-  if (itemsData && itemsData.length > 0) {
+  if (itemsData.length > 0) {
     const counts: Record<string, number> = {};
     itemsData.forEach((item) => {
       counts[item.product_id] = (counts[item.product_id] || 0) + item.quantity;
@@ -188,13 +243,17 @@ export async function fetchAdminStats(): Promise<DashboardStats> {
   return {
     totalRevenue,
     revenueTrend,
+    pendingRevenue,
+    pendingOrdersCount: pendingOrders.length,
+    confirmedOrdersCount: verifiedOrders.length,
     totalOrders: activeOrders.length,
     ordersTrend,
     totalCustomers: customers.length,
+    partnerCount,
     customersTrend,
     conversionRate,
     conversionTrend,
-    recentOrders: recentOrders || [],
+    recentOrders,
     topProduct,
   };
 }

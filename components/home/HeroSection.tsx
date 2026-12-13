@@ -2,7 +2,6 @@
 
 import React from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import { FileCheck2, Layers, Truck } from "lucide-react";
 import { useSettings } from "@/context/SettingsContext";
 
@@ -14,12 +13,7 @@ export function HeroSection() {
       <div className="container mx-auto px-4 md:px-6 lg:min-h-[calc(100vh-5rem)] py-5 sm:py-10 lg:py-0 flex items-center relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-10 lg:gap-12 items-center w-full">
           {/* Left Column: Clean Editorial Typography & Dual CTAs */}
-          <motion.div
-            className="lg:col-span-6 space-y-3.5 sm:space-y-6 lg:pr-8 py-1 lg:py-16"
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: "easeOut" }}
-          >
+          <div className="lg:col-span-6 space-y-3.5 sm:space-y-6 lg:pr-8 py-1 lg:py-16">
             <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-gold">
               {settings.business.companyName} • B2B &amp; Retail
             </p>
@@ -48,15 +42,10 @@ export function HeroSection() {
                 Request Bulk Quote
               </Link>
             </div>
-          </motion.div>
+          </div>
 
           {/* Right Column: Curved Showcase Image + Floating Enterprise Trust Badge */}
-          <motion.div
-            className="lg:col-span-6 relative flex items-center justify-end"
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.65, delay: 0.1, ease: "easeOut" }}
-          >
+          <div className="lg:col-span-6 relative flex items-center justify-end">
             <div className="relative w-full h-[235px] sm:h-[380px] md:h-[430px] lg:h-[calc(100vh-6rem)] lg:max-h-[660px]">
               <div className="hidden lg:block absolute -inset-4 right-0 bg-white/75 rounded-tl-[300px] rounded-bl-[260px] pointer-events-none border border-secondary/60" />
 
@@ -64,6 +53,8 @@ export function HeroSection() {
                 <img
                   src="/hero-main.jpg"
                   alt="Radha Madhav Enterprises curated wholesale and retail product range"
+                  fetchPriority="high"
+                  decoding="async"
                   className="w-full h-full object-cover object-center"
                 />
                 <div className="absolute inset-0 bg-gradient-to-tr from-navy/10 via-transparent to-transparent pointer-events-none" />
@@ -92,7 +83,7 @@ export function HeroSection() {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
     </section>
